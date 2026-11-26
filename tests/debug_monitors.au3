@@ -1,11 +1,11 @@
-; Debug-Tool für Monitor-Erkennung
+﻿; Debug-Tool für Monitor-Erkennung
 #include "../src/includes/GlobalVars.au3"
 #include "../src/includes/Constants.au3"
 #include "../src/modules/MonitorDetection.au3"
 #include "../src/modules/Logging.au3"
 
-; Initialisiere Logging
-_InitLogging(@ScriptDir & "/../logs/")
+; Initialisiere Logging (Dateipfad, nicht Verzeichnis)
+_InitLogging(@ScriptDir & "\..\logs\debug_monitors.log")
 
 ConsoleWrite("=== Monitor Debug Tool ===" & @CRLF & @CRLF)
 
@@ -39,7 +39,9 @@ ConsoleWrite("   Verwendet: " & (@error ? "Basis" : "Erweitert") & @CRLF)
 ConsoleWrite("   Gefunden: " & (IsArray($aMain) ? $aMain[0][0] : "FEHLER") & " Monitore" & @CRLF)
 
 ; Zeige virtuelle Desktop-Grenzen
-If IsArray($aMain) And $aMain[0][0] > 0 Then
+Local $iMainCount = 0
+If IsArray($aMain) Then $iMainCount = $aMain[0][0]
+If $iMainCount > 0 Then
     Local $iLeft = 999999, $iTop = 999999
     Local $iRight = -999999, $iBottom = -999999
     

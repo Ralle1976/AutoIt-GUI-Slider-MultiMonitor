@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Runs every offline check for this project and returns a single exit code.
+
+    python tests/run_checks.py
+
+Steps:
+  1. AU3Check (only if AutoIt is installed - optional, never required)
+  2. static analyzer (encoding, includes, blocks, symbols, variables, GDI+)
+  3. geometry / negative-coordinate tests
+
+Everything runs offline and is deterministic. Exit code 0 means all green.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / "tests" / "tools"
+
+
+def run(label: str, command: list[str]) -> bool:
+    print()
+    print("=" * 70)
+    print(label)
+    print("=" * 70)
+    completed = subprocess.run(command, cwd=ROOT, check=False)
+    print(f"-> exit code {completed.returncode}")
+    return completed.returncode == 0
+
+
+def find_au3check() -> str | None:
+    for name in ("Au3Check.exe", "au3check.exe", "Au3Check"):
+        found = shutil.which(name)
+        if found:
+            return found
+    for base in (r"C:\Program Files (x86)\AutoIt3\Au3Check",
+                 r"C:\Program Files\AutoIt3\Au3Check"):
+        candidate = Path(base)
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
+def main() -> int:
+    results: list[tuple[str, bool]] = []
+
+    au3check = find_au3check()
+    if au3check:
+        for entry in ("src/main.au3", "SliderSystem.au3"):
+            results.append((
+                f"AU3Check {entry}",
+                run(f"AU3Check: {entry}", [au3check, entry])))
+    else:
+        print("AU3Check not installed - skipping compiler-level syntax check")
+        print("(the static analyzer below covers structure, symbols and encoding)")
+
+    results.append((
+        "static analyzer",
+        run("Static analyzer", [sys.executable, str(TOOLS / "au3_static_analyzer.py")])))
+
+    results.append((
+        "geometry tests",
+        run("Geometry / negative-coordinate tests",
+            [sys.executable, str(TOOLS / "test_geometry.py")])))
+
+    print()
+    print("=" * 70)
+    print("SUMMARY")
+    print("=" * 70)
+    for label, ok in results:
+        print(f"  {'PASS' if ok else 'FAIL'}  {label}")
+
+    failed = [label for label, ok in results if not ok]
+    if failed:
+        print(f"\n{len(failed)} check(s) failed")
+        return 1
+    print("\nAll checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,11 +1,11 @@
-; Test-Datei für Monitor-Erkennung
+﻿; Test-Datei für Monitor-Erkennung
 #include "../src/modules/MonitorDetection.au3"
 #include "../src/modules/Logging.au3"
 #include "../src/includes/GlobalVars.au3"
 #include "../src/includes/Constants.au3"
 
-; Logging initialisieren
-_InitLogging(@ScriptDir & "/../logs/")
+; Logging initialisieren (Dateipfad, nicht Verzeichnis)
+_InitLogging(@ScriptDir & "\..\logs\test_monitor_detection.log")
 
 ; Monitor-Erkennung testen
 ConsoleWrite("=== Test Monitor-Erkennung ===" & @CRLF)

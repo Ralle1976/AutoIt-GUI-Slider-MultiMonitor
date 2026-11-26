@@ -24,6 +24,38 @@ Das GUI-Slider-MultiMonitor System basiert auf einer modularen Architektur mit k
   - `_MoveToNextMonitor()`: Monitor-Wechsel
   - `_CenterOnMonitor()`: GUI zentrieren
 
+#### AutoSlideMode.au3
+- **Zweck**: Automatisches Ein-/Ausfahren abhängig von der Mausposition
+- **Hauptfunktionen**:
+  - `_SetAutoSlideMode()`: Auto-Slide aktivieren/deaktivieren
+  - `_CheckAutoSlide()`: Zyklische Prüfung (Maus über GUI/Rand?)
+  - `_IsMouseOverVisibleEdge()`: Erkennung des sichtbaren Randes
+
+#### Visualisierung (3 Module)
+Die Visualisierung ist bewusst getrennt, damit Geometrie, Zeichnen und
+Lebenszyklus unabhängig testbar bleiben:
+
+- **VisualizationLayout.au3** – Geometrie
+  - `_CalculateScale()`, `_CalculateMonitorScaling()`: Skalierung/DPI
+  - `_BuildVisualLayout()`: EIN Layout für Zeichnen **und** Hit-Test
+  - `_GetMonitorAtVisualizerPoint()`: Klick-Zuordnung
+  - `_GetMonitorHandle()`: HMONITOR für `GetDpiForMonitor`
+- **VisualizationDraw.au3** – GDI+
+  - `_DrawVisualization()`, `_DrawMonitors()`, `_DrawGUIWindow()`
+  - `_GetFontFamily()` / `_ReleaseFontFamily()`: Font-Familie wird genau
+    einmal erzeugt und einmal freigegeben (kein Handle-Leak pro Frame)
+- **Visualization.au3** – Steuerung
+  - `_InitVisualization()`, `_UpdateVisualization()`, `_CloseVisualization()`
+  - Fensternachrichten (`WM_LBUTTONDOWN`, `WM_MOUSEMOVE`, `WM_MOUSELEAVE`)
+
+#### MonitorDetection.au3 – DEVMODEW
+`_DevModeStruct()` bildet `DEVMODEW` exakt ab (220 Bytes unter x64).
+Entscheidend: `dmPosition` liegt **an Offset 76** und ist ein **signierter
+LONG**. Monitore links von oder oberhalb des primären Monitors haben negative
+Koordinaten; ein `dword` würde daraus riesige positive Werte machen und jede
+Positionslogik zerstören. Zusätzlich muss `dmSize` exakt 220 sein, sonst
+schlägt `EnumDisplaySettingsW` fehl.
+
 ### 2. Include-Dateien
 
 #### GlobalVars.au3

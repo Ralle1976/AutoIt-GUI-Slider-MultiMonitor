@@ -1,4 +1,4 @@
-#cs ----------------------------------------------------------------------------
+﻿#cs ----------------------------------------------------------------------------
  AutoIt Version: 3.3.16.1
  UDF Name: GUI-Slider-MultiMonitor
  Description: Multi-Monitor GUI Slider System UDF
@@ -72,7 +72,7 @@ Func _SliderSystem_Init($hGUI)
     
     ; Monitor-System initialisieren
     Local $aMonitors = _GetMonitors()
-    If @error Or $aMonitors[0][0] = 0 Then Return SetError(3, 0, False)
+    If Not _IsUsableMonitorArray($aMonitors) Then Return SetError(3, 0, False)
     
     ; GUI-Handle speichern
     $__SliderSystem_hTargetGUI = $hGUI
@@ -290,6 +290,7 @@ Func _SliderSystem_ShowConfig()
     
     ; Monitor-Informationen
     Local $aMonitors = _GetMonitors()
+    If Not _IsUsableMonitorArray($aMonitors) Then $aMonitors = _GetMonitorsFallback()
     GUICtrlCreateGroup("Monitor-Setup", 10, 160, 430, 100)
     Local $sMonitorInfo = "Erkannte Monitore: " & $aMonitors[0][0] & @CRLF
     For $i = 1 To $aMonitors[0][0]
