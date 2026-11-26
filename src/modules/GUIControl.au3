@@ -1,4 +1,4 @@
-#include-once
+﻿#include-once
 #include <GUIConstantsEx.au3>
 #include <WindowsConstants.au3>
 #include <StaticConstants.au3>
@@ -9,8 +9,9 @@
 #include "ConfigManager.au3"
 #include "MonitorDetection.au3"
 
-; Konstante für Drag-Operation
-;~ Global Const $HTCAPTION = 2
+; Hit-Test-Code für Fenster-Drag (entspricht HTCAPTION = 2).
+; Eigener Name, um Kollisionen mit WinAPI-Includes zu vermeiden.
+Global Const $HT_CAPTION = 2
 
 ; ==========================================
 ; GUI Control Module
@@ -101,7 +102,7 @@ Func _OnPrimaryDown()
     ; Nur wenn nicht auf einem Control geklickt wurde
     If $aCursorInfo[4] = 0 Then
         ; Beginne Drag-Operation
-        DllCall("user32.dll", "int", "SendMessage", "hWnd", $g_hMainGUI, "int", $WM_NCLBUTTONDOWN, "int", $HTCAPTION, "int", 0)
+        DllCall("user32.dll", "int", "SendMessage", "hwnd", $g_hMainGUI, "int", $WM_NCLBUTTONDOWN, "int", $HT_CAPTION, "int", 0)
 
         ; Nach dem Drag Monitor aktualisieren
         _UpdateCurrentMonitor()
@@ -370,6 +371,13 @@ Func _ShowGUI()
         EndSwitch
     Next
 
+    ; Letzten Monitor validieren, bevor darauf positioniert wird
+    If $g_iLastMonitor < 1 Or $g_iLastMonitor > $g_aMonitors[0][0] Then
+        _LogWarning("Ungültiger letzter Monitor: " & $g_iLastMonitor & " - verwende primären Monitor")
+        $g_iLastMonitor = _GetPrimaryMonitor()
+        If $g_iLastMonitor < 1 Then $g_iLastMonitor = 1
+    EndIf
+
     ; Initiale Positionierung
     If $bCenterOnStart Then
         _CenterOnMonitor($g_hMainGUI, $g_iLastMonitor)
@@ -398,6 +406,13 @@ EndFunc
 
 ; Positioniert GUI am Rand eines Monitors
 Func _PositionAtEdge($hWindow, $iMonitor, $sEdge)
+    ; Ohne gültigen Monitor-Index keine Positionierung (verhindert Array-Fehler)
+    If Not _HasMonitorData() Then Return False
+    If $iMonitor < 1 Or $iMonitor > $g_aMonitors[0][0] Then
+        _LogWarning("Ungültiger Monitor-Index in _PositionAtEdge: " & $iMonitor)
+        Return False
+    EndIf
+
     Local $aPos = WinGetPos($hWindow)
     If Not IsArray($aPos) Then Return False
 
@@ -521,6 +536,12 @@ EndFunc
 ; Neue Slider-Modi Implementierung
 ; ==========================================
 
+; Prüft, ob gültige Monitor-Daten vorliegen (verhindert Array-Fehler)
+Func _HasMonitorData()
+    If Not IsArray($g_aMonitors) Then Return False
+    Return ($g_aMonitors[0][0] > 0)
+EndFunc
+
 ; Standard Slide Mode (Original-Verhalten)
 Func _StandardSlideLeft()
     Local $iNextMonitor = _HasAdjacentMonitor($g_iCurrentScreenNumber, $POS_LEFT)
@@ -624,6 +645,8 @@ EndFunc
 
 ; Continuous Slide Mode (Kontinuierliche Fahrt bis zum Rand)
 Func _ContinuousSlideLeft()
+    If Not _HasMonitorData() Then Return
+
     _LogDebug("_ContinuousSlideLeft: Start von Monitor " & $g_iCurrentScreenNumber)
 
     ; Wenn bereits ausgefahren → Slide IN
@@ -661,6 +684,8 @@ Func _ContinuousSlideLeft()
 EndFunc
 
 Func _ContinuousSlideRight()
+    If Not _HasMonitorData() Then Return
+
     _LogDebug("_ContinuousSlideRight: Start von Monitor " & $g_iCurrentScreenNumber)
 
     ; Wenn bereits ausgefahren → Slide IN
@@ -724,12 +749,22 @@ Func _SmartMoveToMonitor($hWindow, $iTargetMonitor, $sDirection)
     Local $iGUIW = $aStartPos[2]
     Local $iGUIH = $aStartPos[3]
 
+    ; Monitor-Index und -Geometrie validieren (Division durch 0 vermeiden)
+    Local $iFromMonitor = $g_iCurrentScreenNumber
+    If $iFromMonitor < 1 Or $iFromMonitor > $g_aMonitors[0][0] Then $iFromMonitor = $iTargetMonitor
+    Local $iFromW = $g_aMonitors[$iFromMonitor][0]
+    Local $iFromH = $g_aMonitors[$iFromMonitor][1]
+    If $iFromW <= 0 Or $iFromH <= 0 Then
+        _LogWarning("Ungültige Monitor-Geometrie in _SmartMoveToMonitor - breche ab")
+        Return
+    EndIf
+
     ; Berechne relative Y-Position für vertikale Kontinuität
-    Local $iCurrentRelativeY = ($aStartPos[1] + $iGUIH/2 - $g_aMonitors[$g_iCurrentScreenNumber][3]) / $g_aMonitors[$g_iCurrentScreenNumber][1]
+    Local $iCurrentRelativeY = ($aStartPos[1] + $iGUIH/2 - $g_aMonitors[$iFromMonitor][3]) / $iFromH
     Local $iTargetRelativeY = $iMonitorY + ($iCurrentRelativeY * $iMonitorH) - $iGUIH/2
 
     ; Berechne relative X-Position für horizontale Kontinuität
-    Local $iCurrentRelativeX = ($aStartPos[0] + $iGUIW/2 - $g_aMonitors[$g_iCurrentScreenNumber][2]) / $g_aMonitors[$g_iCurrentScreenNumber][0]
+    Local $iCurrentRelativeX = ($aStartPos[0] + $iGUIW/2 - $g_aMonitors[$iFromMonitor][2]) / $iFromW
     Local $iTargetRelativeX = $iMonitorX + ($iCurrentRelativeX * $iMonitorW) - $iGUIW/2
 
     ; Bestimme Zielposition basierend auf Slide-Richtung
@@ -872,6 +907,8 @@ EndFunc
 
 ; Classic Slide Up
 Func _ClassicSlideUp()
+    If Not _HasMonitorData() Then Return
+
     If $g_bWindowIsOut And $g_sWindowIsAt = $POS_TOP Then
         _SlideWindow($g_hMainGUI, $g_iCurrentScreenNumber, $POS_TOP, $ANIM_IN)
         Return
@@ -897,6 +934,8 @@ EndFunc
 
 ; Classic Slide Down
 Func _ClassicSlideDown()
+    If Not _HasMonitorData() Then Return
+
     If $g_bWindowIsOut And $g_sWindowIsAt = $POS_BOTTOM Then
         _SlideWindow($g_hMainGUI, $g_iCurrentScreenNumber, $POS_BOTTOM, $ANIM_IN)
         Return
@@ -941,6 +980,8 @@ EndFunc
 
 ; Continuous Slide Up
 Func _ContinuousSlideUp()
+    If Not _HasMonitorData() Then Return
+
     _LogDebug("_ContinuousSlideUp: Start von Monitor " & $g_iCurrentScreenNumber)
 
     ; Wenn bereits ausgefahren → Slide IN
@@ -979,6 +1020,8 @@ EndFunc
 
 ; Continuous Slide Down
 Func _ContinuousSlideDown()
+    If Not _HasMonitorData() Then Return
+
     _LogDebug("_ContinuousSlideDown: Start von Monitor " & $g_iCurrentScreenNumber)
 
     ; Wenn bereits ausgefahren → Slide IN
