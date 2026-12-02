@@ -194,9 +194,12 @@ GUI-Slider-MultiMonitor/
     ├── run_checks.py                   # Führt alle Offline-Checks aus
     ├── tools/
     │   ├── au3_parser.py               # AutoIt-Parser (Includes, Funktionen)
-    │   ├── au3_static_analyzer.py      # Statischer AutoIt-Analyzer
+    │   ├── au3_rules.py                # Regeln des statischen Analyzers
+    │   ├── au3_static_analyzer.py      # CLI des statischen Analyzers
     │   ├── geometry_model.py           # Referenzmodell der Koordinaten-Mathematik
-    │   └── test_geometry.py            # Geometrie-/Negativ-Koordinaten-Tests
+    │   ├── test_geometry.py            # DEVMODE-/Slide-Geometrie-Tests
+    │   ├── test_geometry_model.py      # Tests des Referenzmodells
+    │   └── test_source_guards.py       # Source-Guards + Analyzer-Selbsttests
     ├── debug_monitors.au3              # Monitor-Debug-Tool
     ├── test_monitor_debug.au3          # Monitor-Debug-Ausgabe
     ├── test_monitor_detection.au3      # Monitor-Erkennung
@@ -224,8 +227,10 @@ Der Runner führt aus:
 
 | Check | Prüft |
 | --- | --- |
-| `tests/tools/au3_static_analyzer.py` | UTF-8-BOM-Pflicht, Include-Auflösung, `#include-once`, Block-Balance, doppelte/undefinierte Funktionen, nicht deklarierte Variablen, GDI+-Dispose-Bilanz, Secret-/PII-Muster, Build-Artefakte |
-| `tests/tools/test_geometry.py` | DEVMODEW-Layout (220 Bytes, Offset 76, signierte `dmPosition`), Slide-Out-Geometrie, Hit-Test, Nachbar-Erkennung, virtuelle Desktop-Grenzen, Clamping — auch für Layouts mit negativen X/Y-Koordinaten |
+| `tests/tools/au3_static_analyzer.py` | UTF-8-BOM-Pflicht, Include-Auflösung, `#include-once`, Block-Balance, doppelte/undefinierte Funktionen, nicht deklarierte Variablen, DllCall-Out-Parameter, GDI+-Dispose-Bilanz, Secret-/PII-Muster, Build-Artefakte |
+| `tests/tools/test_geometry.py` | DEVMODEW-Layout (220 Bytes, Offset 76, signierte `dmPosition`), Slide-Out-Geometrie |
+| `tests/tools/test_geometry_model.py` | Hit-Test, Nachbar-Erkennung, virtuelle Desktop-Grenzen, Monitor-Reihenfolge, Clamping — auch für Layouts mit negativen X/Y-Koordinaten |
+| `tests/tools/test_source_guards.py` | Quell-Guards (Monitor-Index-Bounds, DPI-Out-Parameter, sichtbarer Rand) und Selbsttests der Analyzer-Regeln |
 | `AU3Check` | Nur wenn AutoIt installiert ist; wird sonst automatisch übersprungen |
 
 Exit-Code 0 = alle Checks grün.

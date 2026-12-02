@@ -85,34 +85,38 @@ Func _CalculateMonitorScaling()
         EndIf
 
         ; Fallback: Erkenne typische DPI-Skalierungen durch physische Auflösung
-        If UBound($g_aMonitorDetails) > $i Then
-            Local $sDeviceName = $g_aMonitorDetails[$i][0]
-            Local $aPhysical = _GetPhysicalResolution($sDeviceName)
+        ; Das Details-Array ist 1-basiert (Index 0 bleibt ungenutzt) und wird
+        ; nur im Extended-Pfad gefüllt - deshalb Device-Name prüfen.
+        If UBound($g_aMonitorDetails) >= $i Then
+            If $g_aMonitorDetails[$i][0] <> "" Then
+                Local $sDeviceName = $g_aMonitorDetails[$i][0]
+                Local $aPhysical = _GetPhysicalResolution($sDeviceName)
 
-            If $aPhysical[0] > 0 And $aPhysical[1] > 0 Then
-                ; Berechne Skalierung aus Verhältnis physisch zu effektiv
-                ; Division durch 0 vermeiden (fehlerhafte Monitor-Geometrie)
-                Local $fScaleX = ($g_aMonitors[$i][0] > 0) ? ($aPhysical[0] / $g_aMonitors[$i][0]) : 1.0
-                Local $fScaleY = ($g_aMonitors[$i][1] > 0) ? ($aPhysical[1] / $g_aMonitors[$i][1]) : 1.0
+                If $aPhysical[0] > 0 And $aPhysical[1] > 0 Then
+                    ; Berechne Skalierung aus Verhältnis physisch zu effektiv
+                    ; Division durch 0 vermeiden (fehlerhafte Monitor-Geometrie)
+                    Local $fScaleX = ($g_aMonitors[$i][0] > 0) ? ($aPhysical[0] / $g_aMonitors[$i][0]) : 1.0
+                    Local $fScaleY = ($g_aMonitors[$i][1] > 0) ? ($aPhysical[1] / $g_aMonitors[$i][1]) : 1.0
 
-                ; Runde auf typische Windows-Skalierungen
-                Local $fAvgScale = ($fScaleX + $fScaleY) / 2
-                If $fAvgScale >= 0.95 And $fAvgScale <= 1.05 Then
-                    $g_aMonitorScaling[$i] = 1.0   ; 100%
-                ElseIf $fAvgScale >= 1.20 And $fAvgScale <= 1.30 Then
-                    $g_aMonitorScaling[$i] = 1.25  ; 125%
-                ElseIf $fAvgScale >= 1.45 And $fAvgScale <= 1.55 Then
-                    $g_aMonitorScaling[$i] = 1.5   ; 150%
-                ElseIf $fAvgScale >= 1.70 And $fAvgScale <= 1.80 Then
-                    $g_aMonitorScaling[$i] = 1.75  ; 175%
-                ElseIf $fAvgScale >= 1.95 And $fAvgScale <= 2.05 Then
-                    $g_aMonitorScaling[$i] = 2.0   ; 200%
-                Else
-                    ; Exakte Skalierung für ungewöhnliche Werte
-                    $g_aMonitorScaling[$i] = $fAvgScale
+                    ; Runde auf typische Windows-Skalierungen
+                    Local $fAvgScale = ($fScaleX + $fScaleY) / 2
+                    If $fAvgScale >= 0.95 And $fAvgScale <= 1.05 Then
+                        $g_aMonitorScaling[$i] = 1.0   ; 100%
+                    ElseIf $fAvgScale >= 1.20 And $fAvgScale <= 1.30 Then
+                        $g_aMonitorScaling[$i] = 1.25  ; 125%
+                    ElseIf $fAvgScale >= 1.45 And $fAvgScale <= 1.55 Then
+                        $g_aMonitorScaling[$i] = 1.5   ; 150%
+                    ElseIf $fAvgScale >= 1.70 And $fAvgScale <= 1.80 Then
+                        $g_aMonitorScaling[$i] = 1.75  ; 175%
+                    ElseIf $fAvgScale >= 1.95 And $fAvgScale <= 2.05 Then
+                        $g_aMonitorScaling[$i] = 2.0   ; 200%
+                    Else
+                        ; Exakte Skalierung für ungewöhnliche Werte
+                        $g_aMonitorScaling[$i] = $fAvgScale
+                    EndIf
+
+                    _LogDebug("Monitor " & $i & " DPI-Skalierung (physisch): " & Int($g_aMonitorScaling[$i] * 100) & "% (Berechnet: " & Round($fAvgScale, 2) & ")")
                 EndIf
-
-                _LogDebug("Monitor " & $i & " DPI-Skalierung (physisch): " & Int($g_aMonitorScaling[$i] * 100) & "% (Berechnet: " & Round($fAvgScale, 2) & ")")
             EndIf
         EndIf
 
@@ -132,25 +136,28 @@ Func _DetectMonitorDPIScale($iMonitor)
     Local $hMonitor = _GetMonitorHandle($iMonitor)
     If $hMonitor = 0 Then Return 0
 
-    ; GetDpiForMonitor API (Windows 8.1+)
-    Local $aDPI = DllCall("Shcore.dll", "int", "GetDpiForMonitor", "handle", $hMonitor, "int", 0, "uint*", 0, "uint*", 0)
-    If Not @error And $aDPI[0] = 0 Then
-        Local $iDPI = $aDPI[2] ; X-DPI
-        If $iDPI <= 0 Then Return 0
+    ; GetDpiForMonitor API (Windows 8.1+). Die Out-Parameter müssen Variablen
+    ; sein: mit einem Literal (0) übergibt AutoIt einen NULL-Pointer, den die
+    ; API nicht beschreiben kann. Fehlt Shcore.dll (Windows 7), meldet DllCall
+    ; einen Fehler und wir nutzen die Heuristik.
+    Local $iDpiX = 0
+    Local $iDpiY = 0
+    DllCall("Shcore.dll", "int", "GetDpiForMonitor", "handle", $hMonitor, "int", 0, "uint*", $iDpiX, "uint*", $iDpiY)
+    If @error Then Return 0
 
-        Local $fScale = $iDPI / 96.0 ; 96 DPI = 100%
+    Local $iDPI = $iDpiX ; X-DPI
+    If $iDPI <= 0 Then Return 0
 
-        ; Runde auf Windows-typische Werte
-        If $fScale >= 0.95 And $fScale <= 1.05 Then Return 1.0
-        If $fScale >= 1.20 And $fScale <= 1.30 Then Return 1.25
-        If $fScale >= 1.45 And $fScale <= 1.55 Then Return 1.5
-        If $fScale >= 1.70 And $fScale <= 1.80 Then Return 1.75
-        If $fScale >= 1.95 And $fScale <= 2.05 Then Return 2.0
+    Local $fScale = $iDPI / 96.0 ; 96 DPI = 100%
 
-        Return $fScale
-    EndIf
+    ; Runde auf Windows-typische Werte
+    If $fScale >= 0.95 And $fScale <= 1.05 Then Return 1.0
+    If $fScale >= 1.20 And $fScale <= 1.30 Then Return 1.25
+    If $fScale >= 1.45 And $fScale <= 1.55 Then Return 1.5
+    If $fScale >= 1.70 And $fScale <= 1.80 Then Return 1.75
+    If $fScale >= 1.95 And $fScale <= 2.05 Then Return 2.0
 
-    Return 0
+    Return $fScale
 EndFunc
 
 ; Heuristische Skalierungserkennung basierend auf Monitor-Auflösung
@@ -181,7 +188,9 @@ EndFunc
 
 ; Liefert den HMONITOR zum Monitor-Index (0 wenn unbekannt)
 Func _GetMonitorHandle($iMonitor)
-    If $iMonitor < 1 Or $iMonitor > UBound($g_aMonitorHandles) - 1 Then Return 0
+    ; $g_aMonitorHandles ist 1-basiert (Index 1..Anzahl der Monitore), deshalb
+    ; darf der letzte Monitor nicht ausgeschlossen werden.
+    If $iMonitor < 1 Or $iMonitor > UBound($g_aMonitorHandles) Then Return 0
     Return $g_aMonitorHandles[$iMonitor]
 EndFunc
 
