@@ -230,12 +230,16 @@ Der Runner führt aus:
 
 Exit-Code 0 = alle Checks grün.
 
+Die Suite läuft in CI bei jedem Pull Request und bei Pushes auf `main`
+(Workflow `Offline Checks`); der Zero-Leak-Check läuft separat im Workflow
+`Public Hygiene Gate`.
+
 ### Interaktive Tests (Windows + AutoIt)
 
 ```bash
-tests	est_monitor_detection.au3   # Monitor-Erkennung auf echter Hardware
-tests	est_monitor_debug.au3       # Vergleich der Erkennungsmethoden
-tests	est_auto_slide.au3          # Auto-Slide-Verhalten
+tests\test_monitor_detection.au3   # Monitor-Erkennung auf echter Hardware
+tests\test_monitor_debug.au3       # Vergleich der Erkennungsmethoden
+tests\test_auto_slide.au3          # Auto-Slide-Verhalten
 ```
 
 ### Warum Offline-Tests?
