@@ -15,9 +15,6 @@
 ; ==========================================
 
 #Region Auto-Slide Variables
-Global $g_bAutoSlideActive = False               ; Auto-slide mode aktiv
-Global $g_iAutoSlideDelayOut = 500               ; Verzögerung vor Slide-Out (ms)
-Global $g_iAutoSlideDelayIn = 200                ; Verzögerung vor Slide-In (ms)
 Global $g_bAutoSlideJustSlideIn = False          ; Verhindert sofortiges Ausfahren nach Einfahren
 Global $g_iAutoSlideInTime = 0                    ; Zeitpunkt des letzten Slide-In
 Global $g_bAutoSlideDesiredOut = False           ; Gewünschter Zustand: sollte GUI ausgefahren sein?
