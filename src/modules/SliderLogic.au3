@@ -1,4 +1,4 @@
-#include-once
+﻿#include-once
 #include "..\includes\GlobalVars.au3"
 #include "..\includes\Constants.au3"
 #include "MonitorDetection.au3"
@@ -90,8 +90,13 @@ Func __PerformSlideAnimation($hWindow, $iScreenNum, $sSide, $sInOrOut)
     _LogDebug("Fenster - Position: X=" & $aWindowPos[0] & ", Y=" & $aWindowPos[1] & _
              ", Breite=" & $aWindowPos[2] & ", Höhe=" & $aWindowPos[3])
     
-    ; Berechne wie viel vom Fenster sichtbar bleiben soll (8 Pixel)
-    Local $iVisiblePixels = 8
+    ; Berechne wie viel vom Fenster sichtbar bleiben soll (konfigurierbarer Rand)
+    Local $iVisiblePixels = $g_iVisibleEdgePixels
+    If $iVisiblePixels < 1 Then $iVisiblePixels = 8
+
+    ; Animationsgeschwindigkeit aus der Konfiguration anwenden
+    Local $iSleepMs = $g_iAnimationSpeed
+    If $iSleepMs < 1 Then $iSleepMs = 20
     
     ; Animation in 10 Schritten
     Switch $sSide
@@ -105,7 +110,7 @@ Func __PerformSlideAnimation($hWindow, $iScreenNum, $sSide, $sInOrOut)
                     Local $iNewX = $aWindowPos[0] - ($iStepSize * $i)
                     WinMove($hWindow, "", $iNewX, $aWindowPos[1])
                     _UpdateVisualization()
-                    Sleep(20)
+                    Sleep($iSleepMs)
                 Next
             Else
                 ; SLIDE IN: Fenster fährt von ausgefahrener Position zurück in den Monitor
@@ -116,7 +121,7 @@ Func __PerformSlideAnimation($hWindow, $iScreenNum, $sSide, $sInOrOut)
                     Local $iNewX = $aWindowPos[0] + ($iStepSize * $i)
                     WinMove($hWindow, "", $iNewX, $aWindowPos[1])
                     _UpdateVisualization()
-                    Sleep(20)
+                    Sleep($iSleepMs)
                 Next
             EndIf
             
@@ -130,7 +135,7 @@ Func __PerformSlideAnimation($hWindow, $iScreenNum, $sSide, $sInOrOut)
                     Local $iNewX = $aWindowPos[0] + ($iStepSize * $i)
                     WinMove($hWindow, "", $iNewX, $aWindowPos[1])
                     _UpdateVisualization()
-                    Sleep(20)
+                    Sleep($iSleepMs)
                 Next
             Else
                 ; SLIDE IN: Fenster fährt von ausgefahrener Position zurück in den Monitor
@@ -141,7 +146,7 @@ Func __PerformSlideAnimation($hWindow, $iScreenNum, $sSide, $sInOrOut)
                     Local $iNewX = $aWindowPos[0] - ($iStepSize * $i)
                     WinMove($hWindow, "", $iNewX, $aWindowPos[1])
                     _UpdateVisualization()
-                    Sleep(20)
+                    Sleep($iSleepMs)
                 Next
             EndIf
             
@@ -155,7 +160,7 @@ Func __PerformSlideAnimation($hWindow, $iScreenNum, $sSide, $sInOrOut)
                     Local $iNewY = $aWindowPos[1] - ($iStepSize * $i)
                     WinMove($hWindow, "", $aWindowPos[0], $iNewY)
                     _UpdateVisualization()
-                    Sleep(20)
+                    Sleep($iSleepMs)
                 Next
             Else
                 ; SLIDE IN: Fenster fährt von ausgefahrener Position zurück in den Monitor
@@ -166,7 +171,7 @@ Func __PerformSlideAnimation($hWindow, $iScreenNum, $sSide, $sInOrOut)
                     Local $iNewY = $aWindowPos[1] + ($iStepSize * $i)
                     WinMove($hWindow, "", $aWindowPos[0], $iNewY)
                     _UpdateVisualization()
-                    Sleep(20)
+                    Sleep($iSleepMs)
                 Next
             EndIf
             
@@ -180,7 +185,7 @@ Func __PerformSlideAnimation($hWindow, $iScreenNum, $sSide, $sInOrOut)
                     Local $iNewY = $aWindowPos[1] + ($iStepSize * $i)
                     WinMove($hWindow, "", $aWindowPos[0], $iNewY)
                     _UpdateVisualization()
-                    Sleep(20)
+                    Sleep($iSleepMs)
                 Next
             Else
                 ; SLIDE IN: Fenster fährt von ausgefahrener Position zurück in den Monitor
@@ -191,7 +196,7 @@ Func __PerformSlideAnimation($hWindow, $iScreenNum, $sSide, $sInOrOut)
                     Local $iNewY = $aWindowPos[1] - ($iStepSize * $i)
                     WinMove($hWindow, "", $aWindowPos[0], $iNewY)
                     _UpdateVisualization()
-                    Sleep(20)
+                    Sleep($iSleepMs)
                 Next
             EndIf
     EndSwitch
@@ -295,7 +300,14 @@ Func _MoveToNextMonitor($hWindow, $sDirection)
         ; Behalte relative Position innerhalb des Monitor-Bereichs bei
         Local $iCurrentMonitorHeight = $g_aMonitors[$iCurrentMonitor][1]
         Local $iNextMonitorHeight = $g_aMonitors[$iNextMonitor][1]
-        Local $iCurrentRelativeY = ($aPos[1] - $g_aMonitors[$iCurrentMonitor][3]) / $iCurrentMonitorHeight
+
+        ; Division durch 0 bei unbrauchbarer Monitor-Geometrie vermeiden
+        Local $iCurrentRelativeY = 0
+        If $iCurrentMonitorHeight > 0 And $iNextMonitorHeight > 0 Then
+            $iCurrentRelativeY = ($aPos[1] - $g_aMonitors[$iCurrentMonitor][3]) / $iCurrentMonitorHeight
+        Else
+            _LogWarning("Ungültige Monitor-Höhe - verwende Zielposition ohne relative Anpassung")
+        EndIf
         
         ; Setze Y-Position relativ zum neuen Monitor (aber nur wenn horizontal gewechselt wird)
         If $sDirection = $POS_LEFT Or $sDirection = $POS_RIGHT Then

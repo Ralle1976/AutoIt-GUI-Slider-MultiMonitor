@@ -1,4 +1,4 @@
-#cs ----------------------------------------------------------------------------
+﻿#cs ----------------------------------------------------------------------------
  GUI-Slider-MultiMonitor Test Tool - OnEvent Version
  Optimierte Version mit OnEvent Mode für bessere Performance
 #ce ----------------------------------------------------------------------------
@@ -457,9 +457,8 @@ Func _GetQuickSystemInfo()
     EndIf
     
     Local $aMonitors = _GetMonitors()
-    If Not IsArray($aMonitors) Or $aMonitors[0][0] = 0 Then
-        Return "Monitor-System nicht verfügbar"
-    EndIf
+    If Not IsArray($aMonitors) Then Return "Monitor-System nicht verfügbar"
+    If $aMonitors[0][0] = 0 Then Return "Monitor-System nicht verfügbar"
     
     Local $sQuickInfo = "=== SYSTEM INFO ===" & @CRLF
     $sQuickInfo &= "Monitor: " & _SliderSystem_GetCurrentMonitor() & "/" & $aMonitors[0][0] & @CRLF

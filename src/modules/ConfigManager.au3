@@ -1,6 +1,7 @@
-#include-once
+﻿#include-once
 #include "..\includes\GlobalVars.au3"
 #include "..\includes\Constants.au3"
+#include "Logging.au3"
 
 ; ==========================================
 ; Configuration Manager Module
@@ -17,10 +18,26 @@ Func _LoadConfig()
     ; Lade allgemeine Einstellungen
     $g_sLastPosition = IniRead($g_sConfigFile, "General", "LastPosition", $POS_CENTER)
     $g_iLastMonitor = Int(IniRead($g_sConfigFile, "General", "LastMonitor", 1))
+
+    ; Werte aus der INI validieren - sie können veraltet oder manipuliert sein
+    If Not _IsValidPosition($g_sLastPosition) Then
+        _LogWarning("Ungültige LastPosition in Konfiguration: " & $g_sLastPosition & " - verwende Center")
+        $g_sLastPosition = $POS_CENTER
+    EndIf
+    If $g_iLastMonitor < 1 Then $g_iLastMonitor = 1
+    If $g_iMonitorCount > 0 And $g_iLastMonitor > $g_iMonitorCount Then
+        _LogWarning("LastMonitor " & $g_iLastMonitor & " liegt außerhalb der " & $g_iMonitorCount & " erkannten Monitore - verwende Monitor 1")
+        $g_iLastMonitor = 1
+    EndIf
+
     $g_iCurrentScreenNumber = $g_iLastMonitor  ; Setze aktuellen Monitor auf letzten bekannten Monitor
-    
+
     ; Lade letzte Slide-Richtung (wichtig für Auto-Slide)
     $g_sSwitchSide = IniRead($g_sConfigFile, "General", "LastSlideDirection", $POS_TOP)
+    If Not _IsValidDirection($g_sSwitchSide) Then
+        _LogWarning("Ungültige LastSlideDirection in Konfiguration: " & $g_sSwitchSide & " - verwende Top")
+        $g_sSwitchSide = $POS_TOP
+    EndIf
     
     ; Lade Animations-Einstellungen
     Local $iSpeed = Int(IniRead($g_sConfigFile, "Animation", "AnimationSpeed", 20))
@@ -173,6 +190,18 @@ Func _Clamp($iValue, $iMin, $iMax)
     If $iValue < $iMin Then Return $iMin
     If $iValue > $iMax Then Return $iMax
     Return $iValue
+EndFunc
+
+; Prüft, ob eine gespeicherte Fensterposition gültig ist
+Func _IsValidPosition($sPosition)
+    Return ($sPosition = $POS_CENTER Or $sPosition = $POS_LEFT Or $sPosition = $POS_RIGHT Or _
+            $sPosition = $POS_TOP Or $sPosition = $POS_BOTTOM)
+EndFunc
+
+; Prüft, ob eine gespeicherte Slide-Richtung gültig ist
+Func _IsValidDirection($sDirection)
+    Return ($sDirection = $POS_LEFT Or $sDirection = $POS_RIGHT Or _
+            $sDirection = $POS_TOP Or $sDirection = $POS_BOTTOM)
 EndFunc
 
 ; Validiert die Konfiguration
