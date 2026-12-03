@@ -7,7 +7,8 @@ checks what actually breaks this project:
 * encoding      - AutoIt reads files without a UTF-8 BOM as ANSI, which turns
                   umlauts and box-drawing characters into mojibake
 * includes      - every relative #include must resolve, every included module
-                  must be guarded by #include-once
+                  must be guarded by #include-once, no module may be included
+                  twice within the same file
 * blocks        - Func/If/While/For/Switch/With must be balanced
 * symbols       - per program (resolved include graph): no duplicate functions,
                   no calls to helpers that are never defined
@@ -31,9 +32,10 @@ import sys
 
 from au3_parser import build_programs, load_files
 from au3_rules import (
-    check_blocks, check_devinfo, check_dllcall_byref, check_encoding,
-    check_file_sizes, check_gdi_balance, check_hygiene, check_includes,
-    check_regressions, check_short_circuit, check_symbols, check_variables,
+    check_blocks, check_devinfo, check_dllcall_byref, check_duplicate_includes,
+    check_encoding, check_file_sizes, check_gdi_balance, check_hygiene,
+    check_includes, check_regressions, check_short_circuit, check_symbols,
+    check_variables,
 )
 
 
@@ -47,6 +49,7 @@ def main() -> int:
 
     issues += check_encoding(files)
     issues += check_includes(files, by_rel)
+    issues += check_duplicate_includes(files)
     for au3 in files:
         issues += check_blocks(au3)
     issues += check_symbols(programs, by_rel)

@@ -20,7 +20,9 @@ import unittest
 from pathlib import Path
 
 from au3_parser import Au3File, strip_code
-from au3_rules import check_dllcall_byref, check_short_circuit
+from au3_rules import (
+    check_dllcall_byref, check_duplicate_includes, check_short_circuit,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 MONITOR_DETECTION = ROOT / "src/modules/MonitorDetection.au3"
@@ -167,6 +169,26 @@ class AnalyzerRuleTests(unittest.TestCase):
                 '    EndIf\n'
                 'EndFunc\n')
         self.assertEqual(check_short_circuit([self._sample(good)]), [])
+
+    def test_duplicate_include_rule_flags_repeated_include(self):
+        broken = ('#include-once\n'
+                  '#include "GlobalVars.au3"\n'
+                  '#include "Constants.au3"\n'
+                  '\n'
+                  '#include "GlobalVars.au3"\n')
+        findings = check_duplicate_includes([self._sample(broken)])
+        self.assertEqual([f.code for f in findings], ["INC003"])
+
+    def test_duplicate_include_rule_accepts_distinct_includes(self):
+        good = ('#include-once\n'
+                '#include "GlobalVars.au3"\n'
+                '#include "Constants.au3"\n')
+        self.assertEqual(check_duplicate_includes([self._sample(good)]), [])
+
+    def test_duplicate_include_rule_accepts_include_once(self):
+        # #include-once is a directive, not a relative include
+        good = '#include-once\n#include "GlobalVars.au3"\n'
+        self.assertEqual(check_duplicate_includes([self._sample(good)]), [])
 
 
 def main() -> int:
