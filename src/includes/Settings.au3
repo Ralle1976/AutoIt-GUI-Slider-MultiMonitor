@@ -5,6 +5,8 @@
 #ce ----------------------------------------------------------------------------
 
 #include-once
+#include "GlobalVars.au3"
+#include "..\modules\AutoSlideMode.au3"
 
 ; ==========================================
 ; Einstellungskonstanten
@@ -32,6 +34,9 @@ Global Const $SETTING_AUTOSLIDE_EDGE_SIZE_DEFAULT = 8
 Global Const $SETTING_VISUALIZER_UPDATE_INTERVAL = 100
 Global Const $SETTING_VISUALIZER_WIDTH = 400
 Global Const $SETTING_VISUALIZER_HEIGHT = 250
+
+; No other module owns a visualizer on/off flag, so the state lives here
+Global $g_bVisualizerEnabled = True
 
 ; ==========================================
 ; Einstellungs-Funktionen
@@ -64,7 +69,7 @@ Func _LoadSettingsFromINI($sINIPath)
     $g_bAutoSlideActive = $bAutoSlide
     $g_iAutoSlideDelayOut = _ValidateSetting($iDelayOut, $SETTING_AUTOSLIDE_DELAY_OUT_MIN, $SETTING_AUTOSLIDE_DELAY_OUT_MAX, $SETTING_AUTOSLIDE_DELAY_OUT_DEFAULT)
     $g_iAutoSlideDelayIn = _ValidateSetting($iDelayIn, $SETTING_AUTOSLIDE_DELAY_IN_MIN, $SETTING_AUTOSLIDE_DELAY_IN_MAX, $SETTING_AUTOSLIDE_DELAY_IN_DEFAULT)
-    $g_iAutoSlideVisibleEdge = _ValidateSetting($iEdgeSize, $SETTING_AUTOSLIDE_EDGE_SIZE_MIN, $SETTING_AUTOSLIDE_EDGE_SIZE_MAX, $SETTING_AUTOSLIDE_EDGE_SIZE_DEFAULT)
+    $g_iVisibleEdgePixels = _ValidateSetting($iEdgeSize, $SETTING_AUTOSLIDE_EDGE_SIZE_MIN, $SETTING_AUTOSLIDE_EDGE_SIZE_MAX, $SETTING_AUTOSLIDE_EDGE_SIZE_DEFAULT)
     
     ; Visualizer
     Local $bVisualizer = IniRead($sINIPath, "Visualizer", "Enabled", "True") = "True"
@@ -82,7 +87,7 @@ Func _SaveSettingsToINI($sINIPath)
     IniWrite($sINIPath, "AutoSlide", "Enabled", $g_bAutoSlideActive ? "True" : "False")
     IniWrite($sINIPath, "AutoSlide", "DelayOut", $g_iAutoSlideDelayOut)
     IniWrite($sINIPath, "AutoSlide", "DelayIn", $g_iAutoSlideDelayIn)
-    IniWrite($sINIPath, "AutoSlide", "EdgeSize", $g_iAutoSlideVisibleEdge)
+    IniWrite($sINIPath, "AutoSlide", "EdgeSize", $g_iVisibleEdgePixels)
     
     ; Visualizer
     IniWrite($sINIPath, "Visualizer", "Enabled", $g_bVisualizerEnabled ? "True" : "False")
@@ -96,6 +101,6 @@ Func _ResetSettingsToDefaults()
     $g_bAutoSlideActive = True
     $g_iAutoSlideDelayOut = $SETTING_AUTOSLIDE_DELAY_OUT_DEFAULT
     $g_iAutoSlideDelayIn = $SETTING_AUTOSLIDE_DELAY_IN_DEFAULT
-    $g_iAutoSlideVisibleEdge = $SETTING_AUTOSLIDE_EDGE_SIZE_DEFAULT
+    $g_iVisibleEdgePixels = $SETTING_AUTOSLIDE_EDGE_SIZE_DEFAULT
     $g_bVisualizerEnabled = True
 EndFunc
