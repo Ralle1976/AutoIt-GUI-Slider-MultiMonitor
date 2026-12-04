@@ -63,10 +63,5 @@ Global $g_idBtnDown                      ; Button Unten
 Global $g_idBtnCenter                    ; Button Zentrieren
 
 ; Auto-Slide Flags
-Global $g_bAutoSlideActive = False           ; Auto-Slide Modus aktiv
-Global $g_iAutoSlideDelayOut = 500           ; Verzögerung vor Slide-Out (ms)
-Global $g_iAutoSlideDelayIn = 200            ; Verzögerung vor Slide-In (ms)
-Global $g_iAutoSlideVisibleEdge = 8          ; Breite des sichtbaren Randes (px)
 Global $g_bAutoSlideActive_Internal = False  ; Verhindert Überschreibung von g_sSwitchSide
-Global $g_bVisualizerEnabled = True          ; Visualizer aktiviert
 #EndRegion Global Variables - GUI Controls

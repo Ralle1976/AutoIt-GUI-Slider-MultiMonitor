@@ -84,6 +84,27 @@ def check_includes(files: list[Au3File], by_rel: dict[str, Au3File]) -> list[Iss
     return issues
 
 
+def check_duplicate_includes(files: list[Au3File]) -> list[Issue]:
+    """A file must not include the same module twice.
+
+    #include-once makes a repeat harmless at runtime, so this never breaks
+    the build - but a duplicated include block is a merge artifact and it
+    hides a genuinely repeated include behind a harmless-looking line.
+    """
+    issues = []
+    for au3 in files:
+        first_seen: dict[str, int] = {}
+        for target, lineno in relative_includes(au3):
+            if target in first_seen:
+                issues.append(Issue(
+                    "ERROR", "INC003", au3.rel, lineno,
+                    f"duplicate include of {target} "
+                    f"(first included on line {first_seen[target]})"))
+            else:
+                first_seen[target] = lineno
+    return issues
+
+
 def check_blocks(au3: Au3File) -> list[Issue]:
     issues = []
     stack: list[tuple[str, int]] = []
