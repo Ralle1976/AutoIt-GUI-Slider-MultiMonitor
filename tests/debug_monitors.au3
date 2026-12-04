@@ -5,7 +5,7 @@
 #include "../src/modules/Logging.au3"
 
 ; Initialisiere Logging
-_InitLogging(@ScriptDir & "/../logs/")
+If Not _InitLogging(@ScriptDir & "/../logs/debug_monitors.log") Then Exit 1
 
 ConsoleWrite("=== Monitor Debug Tool ===" & @CRLF & @CRLF)
 

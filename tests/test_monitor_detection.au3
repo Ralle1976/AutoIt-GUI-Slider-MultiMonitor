@@ -5,7 +5,7 @@
 #include "../src/includes/Constants.au3"
 
 ; Logging initialisieren
-_InitLogging(@ScriptDir & "/../logs/")
+If Not _InitLogging(@ScriptDir & "/../logs/test_monitor_detection.log") Then Exit 1
 
 ; Monitor-Erkennung testen
 ConsoleWrite("=== Test Monitor-Erkennung ===" & @CRLF)

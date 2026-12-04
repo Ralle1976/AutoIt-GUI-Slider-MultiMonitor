@@ -28,7 +28,9 @@ Func _InitLogging($sLogPath = Default, $iLogLevel = Default)
     If $iLogLevel <> Default Then $g_iLogLevel = $iLogLevel
 
     ; Log-Verzeichnis erstellen
-    Local $sLogDir = StringRegExpReplace($g_sLogFilePath, "\\[^\\]*$", "")
+    ; Normalize separators so the directory is also derived for forward-slash paths
+    Local $sNormalizedPath = StringReplace($g_sLogFilePath, "/", "\")
+    Local $sLogDir = StringRegExpReplace($sNormalizedPath, "\\[^\\]*$", "")
     If Not FileExists($sLogDir) Then DirCreate($sLogDir)
 
     ; Rotation prüfen
