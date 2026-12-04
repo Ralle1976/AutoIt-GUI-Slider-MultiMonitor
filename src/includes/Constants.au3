@@ -1,4 +1,4 @@
-#include-once
+﻿#include-once
 
 ; ==========================================
 ; Konstanten für GUI-Slider
@@ -45,3 +45,8 @@ Global Const $ERR_INVALID_MONITOR = -2
 Global Const $ERR_ANIMATION_ACTIVE = -3
 Global Const $ERR_CONFIG_NOT_FOUND = -4
 #EndRegion Constants - Error Codes
+
+#Region Constants - WinAPI Fallbacks
+; Layered-Window-Flag, falls von den WinAPI-Includes nicht bereitgestellt
+If Not IsDeclared("LWA_COLORKEY") Then Global Const $LWA_COLORKEY = 0x00000001
+#EndRegion Constants - WinAPI Fallbacks
