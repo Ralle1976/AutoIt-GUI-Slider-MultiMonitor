@@ -1,4 +1,4 @@
-#include-once
+﻿#include-once
 #include <File.au3>
 #include <Date.au3>
 #include "..\includes\GlobalVars.au3"
@@ -24,12 +24,19 @@ Global $g_iMaxLogFiles = 3
 
 ; Initialisiert das Logging-System
 Func _InitLogging($sLogPath = Default, $iLogLevel = Default)
+    ; Bereits initialisiert -> kein zweiter Datei-Handle (verhindert Handle-Leak)
+    If $g_hLogFile <> -1 Then Return True
+
     If $sLogPath <> Default Then $g_sLogFilePath = $sLogPath
     If $iLogLevel <> Default Then $g_iLogLevel = $iLogLevel
 
+    ; Pfadtrenner vereinheitlichen und Verzeichnis-Übergabe tolerieren
+    $g_sLogFilePath = StringReplace($g_sLogFilePath, "/", "\")
+    If StringRight($g_sLogFilePath, 1) = "\" Then $g_sLogFilePath &= "gui-slider.log"
+
     ; Log-Verzeichnis erstellen
     Local $sLogDir = StringRegExpReplace($g_sLogFilePath, "\\[^\\]*$", "")
-    If Not FileExists($sLogDir) Then DirCreate($sLogDir)
+    If $sLogDir <> "" And $sLogDir <> $g_sLogFilePath And Not FileExists($sLogDir) Then DirCreate($sLogDir)
 
     ; Rotation prüfen
     If FileExists($g_sLogFilePath) And FileGetSize($g_sLogFilePath) > $g_iMaxLogSize Then

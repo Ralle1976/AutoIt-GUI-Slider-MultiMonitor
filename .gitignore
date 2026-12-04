@@ -41,6 +41,11 @@ desktop.ini
 tests/output/
 tests/results/
 
+# Python tooling (tests/tools)
+__pycache__/
+*.pyc
+.pytest_cache/
+
 # Local development
 local/
 dev/
