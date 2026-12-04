@@ -10,6 +10,9 @@
 #include "GlobalVars.au3"
 #include "Constants.au3"
 
+#include "GlobalVars.au3"
+#include "Constants.au3"
+
 ; ==========================================
 ; Einstellungskonstanten
 ; ==========================================

@@ -5,8 +5,11 @@
 
 Steps:
   1. AU3Check (only if AutoIt is installed - optional, never required)
-  2. static analyzer (encoding, includes, blocks, symbols, variables, GDI+)
+  2. static analyzer (encoding, includes, blocks, symbols, variables, DllCall,
+     GDI+)
   3. geometry / negative-coordinate tests
+  4. reference model tests
+  5. source guards and analyzer self-tests
 
 Everything runs offline and is deterministic. Exit code 0 means all green.
 """
@@ -66,6 +69,16 @@ def main() -> int:
         "geometry tests",
         run("Geometry / negative-coordinate tests",
             [sys.executable, str(TOOLS / "test_geometry.py")])))
+
+    results.append((
+        "geometry model tests",
+        run("Reference model tests",
+            [sys.executable, str(TOOLS / "test_geometry_model.py")])))
+
+    results.append((
+        "source guards",
+        run("Source guards / analyzer self-tests",
+            [sys.executable, str(TOOLS / "test_source_guards.py")])))
 
     print()
     print("=" * 70)

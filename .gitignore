@@ -44,6 +44,7 @@ tests/results/
 # Python tooling (tests/tools)
 __pycache__/
 *.pyc
+*.pyo
 .pytest_cache/
 
 # Local development
@@ -53,8 +54,3 @@ dev/
 # Documentation build
 docs/_build/
 docs/html/
-
-# Python cache
-__pycache__/
-*.pyc
-*.pyo
