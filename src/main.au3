@@ -261,7 +261,7 @@ EndFunc
 
 Func _TrayAbout()
     Local $sMsg = "GUI-Slider Multi-Monitor" & @CRLF & @CRLF
-    $sMsg &= "Version: 1.0.0" & @CRLF
+    $sMsg &= "Version: 2.0.0" & @CRLF
     $sMsg &= "Entwickelt für Multi-Monitor-Setups" & @CRLF & @CRLF
     $sMsg &= "Erkannte Monitore: " & $g_aMonitors[0][0] & @CRLF
     $sMsg &= "Aktueller Monitor: " & $g_iCurrentScreenNumber & @CRLF & @CRLF
