@@ -53,3 +53,8 @@ dev/
 # Documentation build
 docs/_build/
 docs/html/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
