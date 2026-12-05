@@ -34,10 +34,13 @@ import sys
 from au3_parser import build_programs, load_files
 from au3_rules import (
     check_blocks, check_devinfo, check_dllcall_byref, check_duplicate_includes,
-    check_dpi_awareness, check_encoding, check_file_sizes, check_gdi_balance,
-    check_hygiene, check_includes, check_monitor_change, check_regressions,
-    check_short_circuit, check_symbols, check_variables,
+    check_encoding, check_file_sizes, check_gdi_balance,
+    check_hygiene, check_includes, check_short_circuit,
 )
+from au3_source_guards import (
+    check_dpi_awareness, check_monitor_change, check_regressions,
+)
+from au3_symbol_rules import check_symbols, check_variables
 
 
 def main() -> int:

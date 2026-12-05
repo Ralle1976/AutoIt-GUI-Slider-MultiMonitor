@@ -21,9 +21,11 @@ from pathlib import Path
 
 from au3_parser import Au3File, strip_code
 from au3_rules import (
-    check_dllcall_byref, check_duplicate_includes, check_dpi_awareness,
-    check_monitor_change, check_short_circuit,
+    check_dllcall_byref, check_duplicate_includes, check_short_circuit,
 )
+from au3_source_guards import check_dpi_awareness, check_monitor_change
+from au3_symbol_rules import check_symbols
+from au3_symbol_rules import NATIVE_FUNCTIONS, NATIVE_PREFIXES
 
 ROOT = Path(__file__).resolve().parents[2]
 MONITOR_DETECTION = ROOT / "src/modules/MonitorDetection.au3"
@@ -245,6 +247,37 @@ class AnalyzerRuleTests(unittest.TestCase):
         good = '#include-once\n#include "GlobalVars.au3"\n'
         self.assertEqual(check_duplicate_includes([self._sample(good)]), [])
 
+    def test_symbol_rule_flags_hallucinated_non_underscore_api(self):
+        # SYM003: a non-underscore call that is neither a known AutoIt
+        # built-in nor defined in the program must be reported
+        broken = ('Func _Demo()\n'
+                  '    Local $b = RegisterWindowProc("WM_DISPLAYCHANGE", "_Cb", 0)\n'
+                  '    If $b Then Return 1\n'
+                  'EndFunc\n')
+        programs = {"sample.au3": ["sample.au3"]}
+        findings = check_symbols(programs, {"sample.au3": self._sample(broken)})
+        self.assertEqual([f.code for f in findings], ["SYM003"])
+
+    def test_symbol_rule_accepts_native_and_defined_helpers(self):
+        good = ('Func _Demo()\n'
+                '    Local $b = GUIRegisterMsg($WM_DISPLAYCHANGE, "_OnMonitorLayoutChanged")\n'
+                '    _LogInfo("x")\n'
+                'EndFunc\n'
+                'Func _LogInfo($s)\n'
+                '    Return 0\n'
+                'EndFunc\n')
+        programs = {"sample.au3": ["sample.au3"]}
+        by_rel = {"sample.au3": self._sample(good)}
+        self.assertEqual(check_symbols(programs, by_rel), [])
+
+    def test_symbol_rule_still_flags_undefined_underscore_helper(self):
+        # SYM002 regression guard: the module split did not weaken the old rule
+        broken = ('Func _Demo()\n'
+                  '    _NeverDefined()\n'
+                  'EndFunc\n')
+        programs = {"sample.au3": ["sample.au3"]}
+        findings = check_symbols(programs, {"sample.au3": self._sample(broken)})
+        self.assertEqual([f.code for f in findings], ["SYM002"])
 
     @staticmethod
     def _by_rel(**sources) -> dict[str, Au3File]:
