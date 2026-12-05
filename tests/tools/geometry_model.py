@@ -21,11 +21,20 @@ LAYOUTS = {
     ],
     "single": [(0, 0, 3840, 2160)],
     "stacked_with_offset": [(0, 0, 1920, 1080), (0, 1080, 1920, 1080)],
+    # Desktops that are not one rectangle: every monitor parks at an outer
+    # edge on some side, and the L-shape has a hole inside its bounding box.
+    "grid_2x2": [
+        (0, 0, 1920, 1080), (1920, 0, 1920, 1080),
+        (0, 1080, 1920, 1080), (1920, 1080, 1920, 1080)
+    ],
+    "l_shape": [(0, 0, 1920, 1080), (1920, 0, 1920, 1080), (0, 1080, 1920, 1080)],
 }
 
 DIRECTIONS = ("Left", "Right", "Top", "Bottom")
 WINDOW = (400, 300)
 VISIBLE_PX = 8
+MIN_VISIBLE = 100      # a window is lost when less than this is visible on an axis
+SLIDE_IN_MARGIN = 50   # default slide-in distance from the monitor edge
 
 
 def monitor_at_point(monitors, x, y):
@@ -101,18 +110,95 @@ def virtual_bounds(monitors):
     return left, top, right, bottom
 
 
-def is_out_of_bounds(monitors, x, y, w, h, min_visible=100):
-    """_IsWindowOutOfBounds(): at least ``min_visible`` pixels must be visible."""
-    v_left, v_top, v_right, v_bottom = virtual_bounds(monitors)
-    if x + w < v_left + min_visible:
+def park_position(monitors, index, x, y, w, h, direction, visible_px=VISIBLE_PX):
+    """_GetParkPosition(): slide-out target. The coordinate across the travel
+    direction is kept, along the travel direction ``visible_px`` stay on the
+    monitor."""
+    left, top, width, height = monitors[index - 1]
+    if direction == "Left":
+        return left - w + visible_px, y
+    if direction == "Right":
+        return left + width - visible_px, y
+    if direction == "Top":
+        return x, top - h + visible_px
+    if direction == "Bottom":
+        return x, top + height - visible_px
+    raise ValueError(direction)
+
+
+def park_state(monitors, index, x, y, w, h, direction, parked=None):
+    """_ParkWindow(): state after a slide-out - ``(origin rectangle, park
+    target)``. The in-position is remembered once: ``parked`` is the state of
+    an earlier slide-out, parking again from another edge keeps its origin."""
+    origin = parked[0] if parked else (x, y, w, h)
+    return origin, park_position(monitors, index, x, y, w, h, direction)
+
+
+def visible_extent(monitors, x, y, w, h, horizontal):
+    """_GetVisibleExtent(): union length of the visible window sections along
+    one axis (``horizontal``: X, otherwise Y). Only monitors that overlap the
+    window on the other axis contribute a section."""
+    start, length = (x, w) if horizontal else (y, h)
+    cross_start, cross_length = (y, h) if horizontal else (x, w)
+    end = start + length
+    sections = []
+    for left, top, width, height in monitors:
+        pos, size = (left, width) if horizontal else (top, height)
+        c_pos, c_size = (top, height) if horizontal else (left, width)
+        if c_pos + c_size > cross_start and c_pos < cross_start + cross_length:
+            a, b = max(pos, start), min(pos + size, end)
+            if b > a:
+                sections.append((a, b))
+    if not sections:
+        return 0
+    edges = sorted({edge for section in sections for edge in section})
+    return sum(b - a for a, b in zip(edges, edges[1:])
+               if any(s <= a and e >= b for s, e in sections))
+
+
+def is_rect_out_of_bounds(monitors, x, y, w, h, min_visible=MIN_VISIBLE):
+    """_IsRectOutOfBounds(): at least ``min_visible`` pixels must be visible
+    along both axes, whatever the window's park state."""
+    if w < 1 or h < 1:
         return True
-    if x > v_right - min_visible:
-        return True
-    if y + h < v_top + min_visible:
-        return True
-    if y > v_bottom - min_visible:
-        return True
-    return False
+    return (visible_extent(monitors, x, y, w, h, True) < min_visible
+            or visible_extent(monitors, x, y, w, h, False) < min_visible)
+
+
+def is_out_of_bounds(monitors, x, y, w, h, min_visible=MIN_VISIBLE, parked=False):
+    """_IsWindowOutOfBounds(): a window is lost when less than ``min_visible``
+    pixels are visible on an axis. A parked window keeps only a thin edge on
+    purpose - it is lost when nothing of it is left visible."""
+    if parked:
+        return visible_extent(monitors, x, y, w, h, True) == 0
+    return is_rect_out_of_bounds(monitors, x, y, w, h, min_visible)
+
+
+def slide_in_position(monitors, index, x, y, w, h, direction, parked=None):
+    """_GetSlideInPosition(): back to the position before the slide-out
+    (``parked`` = state of park_state()). That only applies while the window
+    still stands on the stored park target and the origin is reachable -
+    otherwise ``SLIDE_IN_MARGIN`` px inside the monitor edge, the coordinate
+    across the travel direction kept.
+
+    The stored target is compared, not recomputed from ``index``: parked on a
+    monitor seam the current monitor may already be the neighbour, whose edge
+    lies somewhere else."""
+    if parked is not None:
+        (px, py, pw, ph), (tx, ty) = parked
+        unmoved = abs(tx - x) <= 1 and abs(ty - y) <= 1
+        if unmoved and not is_rect_out_of_bounds(monitors, px, py, pw, ph):
+            return px, py
+    left, top, width, height = monitors[index - 1]
+    if direction == "Left":
+        return left + SLIDE_IN_MARGIN, y
+    if direction == "Right":
+        return left + width - w - SLIDE_IN_MARGIN, y
+    if direction == "Top":
+        return x, top + SLIDE_IN_MARGIN
+    if direction == "Bottom":
+        return x, top + height - h - SLIDE_IN_MARGIN
+    raise ValueError(direction)
 
 
 def visual_index(monitors, index):

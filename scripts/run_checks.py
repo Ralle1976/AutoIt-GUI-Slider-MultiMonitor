@@ -39,6 +39,9 @@ TESTS = (
     ("tests/test_monitor_detection.au3", None),
     ("tests/test_auto_slide.au3", 3.0),
     ("tests/test_monitor_debug.au3", 1.0),
+    ("tests/test_slide_geometry.au3", None),
+    ("tests/test_slide_lifecycle.au3", None),
+    ("tests/test_slider_facade.au3", None),
 )
 # Log level prefix of _LogError() and the error text the tests print themselves
 FAILURE_MARKERS = ("[error", "fehler")
@@ -91,8 +94,8 @@ def check_offline_gate() -> Result:
 
 
 def check_au3check(au3check: pathlib.Path) -> Result:
-    # Au3Check resolves relative #include paths against the working directory,
-    # so it is started from the script's folder with the bare file name.
+    # Every file is checked on its own, started from its folder with the bare
+    # name - the way the interpreter runs it.
     listed = run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.au3"],
         cwd=REPO_ROOT,

@@ -18,6 +18,7 @@ checks what actually breaks this project:
 * dllcall       - by-reference DllCall parameters must be variables
 * gdi           - every GDI+ object created in a function is disposed there
 * regressions   - guards for the bugs fixed in this hardening pass
+* slide cycle   - park / slide-in lifecycle, single public _SliderSystem_* API
 * display env   - DPI awareness and runtime monitor layout changes
 * hygiene       - no build artifacts, secrets, local user paths or PII
 
@@ -37,6 +38,7 @@ from au3_rules import (
     check_encoding, check_file_sizes, check_gdi_balance,
     check_hygiene, check_includes, check_short_circuit,
 )
+from au3_slide_rules import check_public_api, check_slide_lifecycle
 from au3_source_guards import (
     check_dpi_awareness, check_monitor_change, check_regressions,
 )
@@ -63,6 +65,8 @@ def main() -> int:
     issues += check_gdi_balance(files)
     issues += check_devinfo(files, by_rel)
     issues += check_regressions(files, by_rel)
+    issues += check_slide_lifecycle(files, by_rel)
+    issues += check_public_api(files, by_rel)
     issues += check_dpi_awareness(files, by_rel)
     issues += check_monitor_change(files, by_rel)
     issues += check_hygiene(files)

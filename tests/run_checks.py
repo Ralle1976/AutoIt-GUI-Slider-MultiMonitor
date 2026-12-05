@@ -10,7 +10,9 @@ Steps:
   3. geometry / negative-coordinate tests
   4. reference model tests
   5. display environment tests (DPI awareness, layout changes)
-  6. source guards and analyzer self-tests
+  6. park / slide-in lifecycle (parked window stays parked, slide-in target)
+  7. source guards and analyzer self-tests
+  8. park / slide-in lifecycle and public API guard self-tests
 
 Everything runs offline and is deterministic. Exit code 0 means all green.
 """
@@ -82,9 +84,19 @@ def main() -> int:
             [sys.executable, str(TOOLS / "test_display_env.py")])))
 
     results.append((
+        "slide lifecycle tests",
+        run("Park / slide-in lifecycle tests",
+            [sys.executable, str(TOOLS / "test_slide_lifecycle.py")])))
+
+    results.append((
         "source guards",
         run("Source guards / analyzer self-tests",
             [sys.executable, str(TOOLS / "test_source_guards.py")])))
+
+    results.append((
+        "facade guards",
+        run("Slide lifecycle / public API guard self-tests",
+            [sys.executable, str(TOOLS / "test_facade_guards.py")])))
 
     print()
     print("=" * 70)
