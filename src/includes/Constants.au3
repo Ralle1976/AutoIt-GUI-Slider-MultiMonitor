@@ -46,6 +46,15 @@ Global Const $ERR_ANIMATION_ACTIVE = -3
 Global Const $ERR_CONFIG_NOT_FOUND = -4
 #EndRegion Constants - Error Codes
 
+#Region Constants - DPI Awareness
+; Effektiver DPI-Modus des Prozesses (siehe src/modules/DpiAwareness.au3)
+Global Const $DPI_AWARENESS_UNAWARE = 0          ; Prozess ist DPI-unaware (Windows virtualisiert)
+Global Const $DPI_AWARENESS_SYSTEM = 1           ; System-DPI-aware
+Global Const $DPI_AWARENESS_PER_MONITOR = 2      ; Per-Monitor-DPI-aware
+Global Const $DPI_AWARENESS_PER_MONITOR_V2 = 3   ; Per-Monitor-DPI-aware v2 (Windows 10 1703+)
+Global Const $DPI_DEFAULT = 96                   ; Referenz-DPI bei 100% Skalierung
+#EndRegion Constants - DPI Awareness
+
 #Region Constants - WinAPI Fallbacks
 ; Layered-Window-Flag, falls von den WinAPI-Includes nicht bereitgestellt
 If Not IsDeclared("LWA_COLORKEY") Then Global Const $LWA_COLORKEY = 0x00000001

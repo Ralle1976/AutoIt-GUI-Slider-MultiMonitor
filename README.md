@@ -1,4 +1,4 @@
-# GUI-Slider-MultiMonitor
+﻿# GUI-Slider-MultiMonitor
 
 Ein professionelles AutoIt-Tool für intelligente GUI-Navigation zwischen mehreren Monitoren.
 
@@ -12,6 +12,8 @@ Ein professionelles AutoIt-Tool für intelligente GUI-Navigation zwischen mehrer
 - **Windows 11 Style Visualizer**: Real-time Monitor-Layout mit interaktiver Steuerung
 - **Auto-Slide System**: Intelligente Maus-Erkennung mit konfigurierbaren Delays
 - **Perfekte Navigation**: Direkte Pfade mit Ease-In-Out Animation
+- **Hot-Plug**: Monitor an- oder abgesteckt, umsortiert oder in der Auflösung geändert – das Layout wird erkannt und der aktive Monitor neu zugeordnet
+- **DPI-fest**: Per-Monitor-DPI-Awareness, damit Slide-Ziel und sichtbarer Rand auch bei gemischter Skalierung treffen
 - **Umfangreiches Logging**: Debug-Informationen für Troubleshooting
 
 ## 📦 Installation
@@ -121,6 +123,10 @@ _SliderSystem_SetMode($SLIDER_MODE_STANDARD)
 - `_SliderSystem_GetSlidePosition()` - Aktuelle Position
 - `_SliderSystem_GetMode()` - Aktueller Modus
 
+### Display-Umgebung
+- `_SliderSystem_RefreshMonitors()` - Prüft auf eine geänderte Monitor-Konfiguration
+- `_InitDpiAwareness()` - Setzt die DPI-Awareness des Prozesses (optional für Hosts)
+
 ## 💡 Beispiele
 
 ### Mit Hotkeys
@@ -156,6 +162,47 @@ GUICtrlSetData($lblStatus, $sStatus)
 - **DPI-Skalierungs-Unterstützung** (100%, 125%, 150%, 175%, 200%)
 - **Physisches Mapping** für korrekte Navigation
 - **Hot-Plug Support** für Monitor-Änderungen
+
+## 🖥️ DPI und gemischte Skalierung
+
+Windows liefert je nach DPI-Awareness des Prozesses unterschiedliche
+Koordinaten: `GetMonitorInfo` meldet physische Pixel, während `WinGetPos` und
+`MouseGetPos` in einem DPI-unaware Prozess virtualisierte Werte liefern. Ein
+Direktvergleich landet dann um genau den Skalierungsfaktor daneben – das
+Slide-Ziel verfehlt und der sichtbare Rand ist nicht mehr treffbar.
+
+Die Anwendung setzt deshalb vor der ersten Koordinate
+`PER_MONITOR_AWARE_V2` (Fallback: `PER_MONITOR`, dann `SYSTEM`). Für die
+eingebettete UDF gilt: die Awareness des Host-Prozesses wird **nicht**
+umgestellt – das würde das Layout des Hosts verändern. Stattdessen meldet
+`_SliderSystem_Init()` einen DPI-unaware Host, und die Monitor-Rechtecke
+werden in den Koordinatenraum der Fenster-APIs umgerechnet.
+
+Wer die UDF in einen eigenen DPI-unaware Host einbindet, kann die Awareness
+vor der Initialisierung selbst setzen:
+
+```autoit
+#include "SliderSystem.au3"
+
+_InitDpiAwareness()   ; optional: setzt PER_MONITOR_AWARE_V2
+_SliderSystem_Init($hGUI)
+```
+
+### Monitor-Änderungen zur Laufzeit
+
+Wird ein Monitor an- oder abgesteckt, verschoben oder in der Auflösung
+geändert, erkennt das System die Änderung über `WM_DISPLAYCHANGE` und
+zusätzlich über einen Abgleich der Layout-Signatur in der Hauptschleife.
+Der aktive Monitor wird am identischen Rechteck wiedererkannt, sonst über
+die Fensterposition, sonst über den primären Monitor. Liegt das Fenster
+danach ausserhalb des sichtbaren Bereichs, wird es zurückgeholt.
+
+Für eigene Host-Anwendungen:
+
+```autoit
+; einmal pro Sekunde aufrufen
+_SliderSystem_RefreshMonitors()
+```
 
 ## 🎨 Windows 11 Style Visualizer
 

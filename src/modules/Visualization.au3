@@ -86,49 +86,10 @@ Func _UpdateVisualization()
     If Not IsArray($g_aMonitors) Then Return
     If $g_aMonitors[0][0] = 0 Then Return
 
-    ; Die Monitor-Erkennung ist teuer (EnumDisplayDevices + alle Display-Modi).
-    ; Sie wird deshalb nur alle 2 Sekunden erneut ausgeführt, nicht pro Frame.
-    Static $iLastMonitorCheck = 0
-    Static $iLastMonitorCount = -1
-    Static $sLastMonitorConfig = ""
-
-    If $iLastMonitorCount < 0 Or TimerDiff($iLastMonitorCheck) > 2000 Then
-        $iLastMonitorCheck = TimerInit()
-
-        ; Hole aktuelle Monitor-Konfiguration
-        Local $aCurrentMonitors = _GetMonitors()
-        Local $iCurrentCount = 0
-        If IsArray($aCurrentMonitors) Then $iCurrentCount = $aCurrentMonitors[0][0]
-
-        If $iCurrentCount > 0 Then
-            Local $sCurrentConfig = ""
-            For $i = 1 To $iCurrentCount
-                $sCurrentConfig &= $aCurrentMonitors[$i][0] & "x" & $aCurrentMonitors[$i][1] & "@" & $aCurrentMonitors[$i][2] & "," & $aCurrentMonitors[$i][3] & "|"
-            Next
-
-            ; Prüfe auf Änderungen
-            If $iCurrentCount <> $iLastMonitorCount Or $sCurrentConfig <> $sLastMonitorConfig Then
-                _LogInfo("Monitor-Konfiguration geändert! Anzahl: " & $iLastMonitorCount & " -> " & $iCurrentCount)
-
-                ; Aktualisiere globale Monitor-Daten
-                $g_aMonitors = $aCurrentMonitors
-                $g_iMonitorCount = $iCurrentCount
-
-                ; Monitor-Index auf gültigen Bereich begrenzen
-                If $g_iCurrentScreenNumber < 1 Or $g_iCurrentScreenNumber > $iCurrentCount Then
-                    $g_iCurrentScreenNumber = _GetPrimaryMonitor()
-                    If $g_iCurrentScreenNumber < 1 Then $g_iCurrentScreenNumber = 1
-                EndIf
-
-                ; Berechne Skalierung neu
-                _CalculateScale()
-
-                ; Merke neue Konfiguration
-                $iLastMonitorCount = $iCurrentCount
-                $sLastMonitorConfig = $sCurrentConfig
-            EndIf
-        EndIf
-    EndIf
+    ; Die Monitor-Geometrie pflegt MonitorChange.au3 - der Visualizer
+    ; zeichnet sie nur. Eine eigene Neuerkennung hier wuerde den internen
+    ; Zustand halb aktualisieren (Geometrie ja, physisches Mapping nein)
+    ; und das Log spammen.
 
     ; Aktualisiere aktuellen Monitor basierend auf GUI-Position
     If IsHWnd($g_hMainGUI) Then

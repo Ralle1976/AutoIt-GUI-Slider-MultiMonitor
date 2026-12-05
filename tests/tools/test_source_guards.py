@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Source guards and analyzer self-tests for the offline check suite.
 
 Two kinds of checks live here:
@@ -21,7 +21,8 @@ from pathlib import Path
 
 from au3_parser import Au3File, strip_code
 from au3_rules import (
-    check_dllcall_byref, check_duplicate_includes, check_short_circuit,
+    check_dllcall_byref, check_duplicate_includes, check_dpi_awareness,
+    check_monitor_change, check_short_circuit,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,6 +33,10 @@ CONFIG = ROOT / "src/modules/ConfigManager.au3"
 LOGGING = ROOT / "src/modules/Logging.au3"
 VIS_LAYOUT = ROOT / "src/modules/VisualizationLayout.au3"
 VIS_MAIN = ROOT / "src/modules/Visualization.au3"
+DPI_AWARENESS = ROOT / "src/modules/DpiAwareness.au3"
+MONITOR_CHANGE = ROOT / "src/modules/MonitorChange.au3"
+MAIN = ROOT / "src/main.au3"
+LIBRARY = ROOT / "SliderSystem.au3"
 
 
 def read_source(path: Path) -> str:
@@ -48,8 +53,10 @@ class SourceGuardTests(unittest.TestCase):
     def test_monitor_handles_are_recorded_for_dpi(self):
         self.assertIn("$g_aMonitorHandles[$i] = $hMonitor",
                       read_source(MONITOR_DETECTION))
-        self.assertIn("Return $g_aMonitorHandles[$iMonitor]",
-                      read_source(VIS_LAYOUT))
+        # Die DPI-Abfrage hat einen Besitzer - die Handles werden dort
+        # gelesen, nicht mehr im Visualizer.
+        self.assertIn("$g_aMonitorHandles[$iMonitor]",
+                      read_source(DPI_AWARENESS))
 
     def test_monitor_results_are_checked_before_indexing(self):
         self.assertIn("Func _IsUsableMonitorArray(", read_source(MONITOR_DETECTION))
@@ -93,18 +100,26 @@ class SourceGuardTests(unittest.TestCase):
                       read_source(VIS_MAIN))
 
     def test_monitor_handle_bound_covers_the_last_monitor(self):
-        layout = read_source(VIS_LAYOUT)
+        dpi = read_source(DPI_AWARENESS)
         self.assertIn(
             "If $iMonitor < 1 Or $iMonitor > UBound($g_aMonitorHandles) Then Return 0",
-            layout)
-        self.assertNotRegex(layout, r"UBound\(\$g_aMonitorHandles\)\s*-\s*1",
+            dpi)
+        self.assertNotRegex(dpi, r"UBound\(\$g_aMonitorHandles\)\s*-\s*1",
                             "the last monitor must stay reachable for DPI queries")
 
     def test_dpi_call_passes_out_parameters_as_variables(self):
-        layout = read_source(VIS_LAYOUT)
-        self.assertIn('"uint*", $iDpiX', layout)
-        self.assertNotRegex(layout, r'"uint\*",\s*0',
+        # The DPI query lives in DpiAwareness.au3 - there the awareness of
+        # the process is known as well.
+        dpi = read_source(DPI_AWARENESS)
+        self.assertIn('"uint*", $iDpiX', dpi)
+        self.assertNotRegex(dpi, r'"uint\*",\s*0',
                             "a literal out-parameter is a NULL pointer")
+
+    def test_visualizer_reads_the_dpi_from_the_dpi_module(self):
+        layout = read_source(VIS_LAYOUT)
+        self.assertIn("_GetMonitorDpi($iMonitor)", layout)
+        self.assertNotIn("GetDpiForMonitor", layout,
+                         "the DPI query has a single owner")
 
     def test_no_array_index_next_to_an_error_check(self):
         layout = read_source(VIS_LAYOUT)
@@ -126,6 +141,46 @@ class SourceGuardTests(unittest.TestCase):
         self.assertIsNone(
             re.search(r"\bGlobal\b[^\n]*\$g_iVisibleEdgePixels", auto_slide),
             "$g_iVisibleEdgePixels must only be declared in GlobalVars.au3")
+
+
+    def test_dpi_awareness_is_initialised_before_the_monitors(self):
+        text = read_source(MAIN)
+        self.assertLess(text.index("_InitDpiAwareness()"),
+                        text.index("_GetMonitors()"))
+
+    def test_library_does_not_force_the_dpi_awareness(self):
+        # The UDF may offer it, but must not call it on its own - that
+        # would change the layout of the host process.
+        text = read_source(LIBRARY)
+        self.assertNotRegex(text, r"^\s*_InitDpiAwareness\s*\(",
+                            "the UDF must not set the awareness of its host")
+
+    def test_monitor_rectangles_are_converted_to_the_window_space(self):
+        self.assertIn("_ScaleMonitorRects($aMonitors, $fScale)",
+                      read_source(MONITOR_DETECTION))
+
+    def test_monitor_count_is_set_before_the_conversion(self):
+        # Die Schleife in _ScaleMonitorRects() laeuft ueber $aMonitors[0][0]
+        text = read_source(MONITOR_DETECTION)
+        self.assertLess(text.index("$aMonitors[0][0] = $iMonitorCount"),
+                        text.index("_ScaleMonitorRects("))
+
+    def test_monitor_layout_is_polled_in_the_main_loop(self):
+        self.assertIn("_CheckMonitorLayoutChange()", read_source(MAIN))
+
+    def test_layout_refresh_re_detects_the_monitors(self):
+        text = read_source(MONITOR_CHANGE)
+        refresh = re.search(r"Func\s+_RefreshMonitorLayout\b.*?EndFunc", text,
+                             re.DOTALL | re.IGNORECASE)
+        self.assertIsNotNone(refresh)
+        self.assertIn("_GetMonitors()", refresh.group(0))
+
+    def test_visualizer_does_not_detect_monitors_itself(self):
+        text = read_source(VIS_MAIN)
+        update = re.search(r"Func\s+_UpdateVisualization\b.*?EndFunc", text,
+                           re.DOTALL | re.IGNORECASE)
+        self.assertIsNotNone(update)
+        self.assertNotIn("_GetMonitors(", update.group(0))
 
 
 class AnalyzerRuleTests(unittest.TestCase):
@@ -189,6 +244,180 @@ class AnalyzerRuleTests(unittest.TestCase):
         # #include-once is a directive, not a relative include
         good = '#include-once\n#include "GlobalVars.au3"\n'
         self.assertEqual(check_duplicate_includes([self._sample(good)]), [])
+
+
+    @staticmethod
+    def _by_rel(**sources) -> dict[str, Au3File]:
+        """Build a by_rel mapping from keyword arguments."""
+        mapping = {}
+        for rel, source in sources.items():
+            raw = b"\xef\xbb\xbf" + source.encode("utf-8")
+            mapping[rel.replace("__", "/")] = Au3File(
+                path=Path(rel.replace("__", "/")), rel=rel.replace("__", "/"),
+                raw=raw, text=source, lines=source.splitlines(),
+                code=strip_code(source))
+        return mapping
+
+    def test_dpi_rule_flags_a_missing_awareness_module(self):
+        findings = check_dpi_awareness([], {})
+        self.assertEqual([f.code for f in findings], ["DPI001"])
+
+    def test_dpi_rule_flags_a_missing_awareness_call(self):
+        mapping = self._by_rel(**{
+            "src__modules__DpiAwareness.au3":
+                'Func _InitDpiAwareness()\n'
+                '    DllCall("user32.dll", "bool", "SetProcessDpiAwarenessContext", "ptr", $h)\n'
+                'EndFunc\n',
+            "src__main.au3": 'Func _Main()\nEndFunc\n',
+        })
+        findings = check_dpi_awareness([], mapping)
+        self.assertIn("DPI004", [f.code for f in findings])
+
+    def test_dpi_rule_flags_an_awareness_after_the_detection(self):
+        mapping = self._by_rel(**{
+            "src__modules__DpiAwareness.au3":
+                'Func _InitDpiAwareness()\n'
+                '    DllCall("user32.dll", "bool", "SetProcessDpiAwarenessContext", "ptr", $h)\n'
+                'EndFunc\n',
+            "src__main.au3":
+                'Func _Main()\n'
+                '    Local $a = _GetMonitors()\n'
+                '    _InitDpiAwareness()\n'
+                'EndFunc\n',
+        })
+        findings = check_dpi_awareness([], mapping)
+        self.assertIn("DPI005", [f.code for f in findings])
+
+    def test_dpi_rule_flags_a_library_that_forces_the_awareness(self):
+        mapping = self._by_rel(**{
+            "src__modules__DpiAwareness.au3":
+                'Func _InitDpiAwareness()\n'
+                '    DllCall("user32.dll", "bool", "SetProcessDpiAwarenessContext", "ptr", $h)\n'
+                'EndFunc\n',
+            "src__main.au3":
+                'Func _Main()\n'
+                '    _InitDpiAwareness()\n'
+                '    Local $a = _GetMonitors()\n'
+                'EndFunc\n',
+            "SliderSystem.au3":
+                'Func _SliderSystem_Init($h)\n'
+                '    _InitDpiAwareness()\n'
+                'EndFunc\n',
+        })
+        findings = check_dpi_awareness([], mapping)
+        self.assertIn("DPI006", [f.code for f in findings])
+
+    def test_dpi_rule_flags_a_conversion_before_the_count(self):
+        mapping = self._by_rel(**{
+            "src__modules__DpiAwareness.au3":
+                'Func _InitDpiAwareness()\n'
+                '    DllCall("user32.dll", "bool", "SetProcessDpiAwarenessContext", "ptr", $h)\n'
+                '    DllCall("Shcore.dll", "int", "GetDpiForMonitor", "handle", $m, "int", 0, "uint*", $a, "uint*", $b)\n'
+                'EndFunc\n',
+            "src__main.au3":
+                'Func _Main()\n'
+                '    _InitDpiAwareness()\n'
+                '    Local $a = _GetMonitors()\n'
+                'EndFunc\n',
+            "src__modules__MonitorDetection.au3":
+                'Func _GetMonitorsBasic()\n'
+                '    _ScaleMonitorRects($aMonitors, $fScale)\n'
+                '    $aMonitors[0][0] = $iMonitorCount\n'
+                'EndFunc\n',
+            "SliderSystem.au3": 'Func _SliderSystem_Init($h)\nEndFunc\n',
+        })
+        findings = check_dpi_awareness([], mapping)
+        self.assertIn("DPI009", [f.code for f in findings])
+
+    def test_dpi_rule_accepts_a_correct_setup(self):
+        mapping = self._by_rel(**{
+            "src__modules__DpiAwareness.au3":
+                'Func _InitDpiAwareness()\n'
+                '    DllCall("user32.dll", "bool", "SetProcessDpiAwarenessContext", "ptr", $h)\n'
+                '    DllCall("Shcore.dll", "int", "GetDpiForMonitor", "handle", $m, "int", 0, "uint*", $a, "uint*", $b)\n'
+                'EndFunc\n',
+            "src__main.au3":
+                'Func _Main()\n'
+                '    _InitDpiAwareness()\n'
+                '    Local $a = _GetMonitors()\n'
+                'EndFunc\n',
+            "src__modules__MonitorDetection.au3":
+                'Func _GetMonitorsBasic()\n'
+                '    $aMonitors[0][0] = $iMonitorCount\n'
+                '    _ScaleMonitorRects($aMonitors, $fScale)\n'
+                'EndFunc\n',
+            "SliderSystem.au3": 'Func _SliderSystem_Init($h)\nEndFunc\n',
+        })
+        findings = check_dpi_awareness([], mapping)
+        self.assertEqual(findings, [])
+
+    def test_monitor_change_rule_flags_a_missing_module(self):
+        findings = check_monitor_change([], {})
+        self.assertEqual([f.code for f in findings], ["MON010"])
+
+    def test_monitor_change_rule_flags_a_refresh_without_detection(self):
+        mapping = self._by_rel(**{
+            "src__modules__MonitorChange.au3":
+                'Func _ProbeMonitorLayout()\nEndFunc\n'
+                'Func _GetMonitorLayoutFingerprint($a)\nEndFunc\n'
+                'Func _RefreshMonitorLayout()\n'
+                '    $g_iCurrentScreenNumber = 1\n'
+                'EndFunc\n'
+                'Func _CheckMonitorLayoutChange()\nEndFunc\n',
+            "src__main.au3": 'Func _Main()\n    _CheckMonitorLayoutChange()\nEndFunc\n',
+        })
+        findings = check_monitor_change([], mapping)
+        self.assertIn("MON015", [f.code for f in findings])
+
+    def test_monitor_change_rule_flags_a_missing_poll(self):
+        mapping = self._by_rel(**{
+            "src__modules__MonitorChange.au3":
+                'Func _ProbeMonitorLayout()\nEndFunc\n'
+                'Func _GetMonitorLayoutFingerprint($a)\nEndFunc\n'
+                'Func _RefreshMonitorLayout()\n'
+                '    Local $a = _GetMonitors()\n'
+                'EndFunc\n'
+                'Func _CheckMonitorLayoutChange()\nEndFunc\n',
+            "src__main.au3": 'Func _Main()\nEndFunc\n',
+        })
+        findings = check_monitor_change([], mapping)
+        self.assertIn("MON016", [f.code for f in findings])
+
+    def test_monitor_change_rule_flags_a_second_detection_owner(self):
+        mapping = self._by_rel(**{
+            "src__modules__MonitorChange.au3":
+                'Func _ProbeMonitorLayout()\nEndFunc\n'
+                'Func _GetMonitorLayoutFingerprint($a)\nEndFunc\n'
+                'Func _RefreshMonitorLayout()\n'
+                '    Local $a = _GetMonitors()\n'
+                'EndFunc\n'
+                'Func _CheckMonitorLayoutChange()\nEndFunc\n',
+            "src__main.au3": 'Func _Main()\n    _CheckMonitorLayoutChange()\nEndFunc\n',
+            "src__modules__Visualization.au3":
+                'Func _UpdateVisualization()\n'
+                '    Local $a = _GetMonitors()\n'
+                'EndFunc\n',
+        })
+        findings = check_monitor_change([], mapping)
+        self.assertIn("MON017", [f.code for f in findings])
+
+    def test_monitor_change_rule_accepts_a_correct_setup(self):
+        mapping = self._by_rel(**{
+            "src__modules__MonitorChange.au3":
+                'Func _ProbeMonitorLayout()\nEndFunc\n'
+                'Func _GetMonitorLayoutFingerprint($a)\nEndFunc\n'
+                'Func _RefreshMonitorLayout()\n'
+                '    Local $a = _GetMonitors()\n'
+                'EndFunc\n'
+                'Func _CheckMonitorLayoutChange()\nEndFunc\n',
+            "src__main.au3": 'Func _Main()\n    _CheckMonitorLayoutChange()\nEndFunc\n',
+            "src__modules__Visualization.au3":
+                'Func _UpdateVisualization()\n'
+                '    _DrawVisualization()\n'
+                'EndFunc\n',
+        })
+        findings = check_monitor_change([], mapping)
+        self.assertEqual(findings, [])
 
 
 def main() -> int:

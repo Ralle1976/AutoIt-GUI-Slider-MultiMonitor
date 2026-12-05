@@ -9,7 +9,8 @@ Steps:
      GDI+)
   3. geometry / negative-coordinate tests
   4. reference model tests
-  5. source guards and analyzer self-tests
+  5. display environment tests (DPI awareness, layout changes)
+  6. source guards and analyzer self-tests
 
 Everything runs offline and is deterministic. Exit code 0 means all green.
 """
@@ -74,6 +75,11 @@ def main() -> int:
         "geometry model tests",
         run("Reference model tests",
             [sys.executable, str(TOOLS / "test_geometry_model.py")])))
+
+    results.append((
+        "display environment tests",
+        run("Display environment tests",
+            [sys.executable, str(TOOLS / "test_display_env.py")])))
 
     results.append((
         "source guards",

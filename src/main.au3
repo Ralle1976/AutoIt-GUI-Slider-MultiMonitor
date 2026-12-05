@@ -18,6 +18,8 @@
 #include "modules\Logging.au3"
 #include "modules\Visualization.au3"
 #include "modules\AutoSlideMode.au3"
+#include "modules\DpiAwareness.au3"
+#include "modules\MonitorChange.au3"
 
 ; ==========================================
 ; Hauptprogramm
@@ -53,6 +55,9 @@ Func _Main()
         MsgBox(16, "Fehler", "GUI konnte nicht erstellt werden!")
         Exit
     EndIf
+
+    ; Anzeigeraenderungen (Monitor an-/abgesteckt, umsortiert) melden
+    _RegisterMonitorChangeHandler($g_hMainGUI)
 
     ; Registriere Hotkeys
     _RegisterHotkeys()
@@ -111,6 +116,7 @@ Func _Main()
     ; Hauptschleife
     Local $iLastCheck = 0
     Local $iVisUpdate = 0
+    Local $iLastLayoutCheck = 0
     While 1
         Sleep(50)
 
@@ -123,6 +129,14 @@ Func _Main()
         If TimerDiff($iLastCheck) > 500 Then
             _UpdateCurrentMonitor()
             $iLastCheck = TimerInit()
+        EndIf
+
+        ; Monitor-Layout pruefen: wird ein Monitor entfernt, verschoben oder
+        ; in der Aufloesung geaendert, passt die gespeicherte Geometrie
+        ; nicht mehr zum Bildschirm.
+        If TimerDiff($iLastLayoutCheck) > 1000 Then
+            _CheckMonitorLayoutChange()
+            $iLastLayoutCheck = TimerInit()
         EndIf
 
         ; Visualisierung regelmäßig aktualisieren
@@ -155,6 +169,11 @@ Func _InitializeSystem()
         MsgBox(16, "Fehler", "Logging konnte nicht initialisiert werden!")
         Return False
     EndIf
+
+    ; DPI-Awareness setzen: ab hier liefern alle Koordinaten-APIs
+    ; dasselbe Raster. Ohne diesen Schritt mischt der Prozess physische
+    ; Monitor-Pixel mit virtualisierten Fenster-Koordinaten.
+    _InitDpiAwareness()
 
     _LogInfo("=== System-Initialisierung ===")
 

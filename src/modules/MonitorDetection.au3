@@ -2,6 +2,7 @@
 #include "..\includes\GlobalVars.au3"
 #include "..\includes\Constants.au3"
 #include "Logging.au3"
+#include "DpiAwareness.au3"
 
 ; ==========================================
 ; Monitor Detection Module
@@ -85,6 +86,10 @@ Func _GetMonitorsFallback()
     $g_iMonitorCount = 1
     $g_aMonitors = $aMonitors
     
+    ; Die Werte kommen aus @DesktopWidth - sie liegen bereits im
+    ; Koordinatenraum der Fenster-APIs, eine Umrechnung entfaellt.
+    $g_fMonitorCoordinateScale = 1.0
+
     _LogInfo("Fallback: 1 Monitor mit " & @DesktopWidth & "x" & @DesktopHeight & " @ 0,0")
     
     Return $aMonitors
@@ -119,6 +124,10 @@ Func _GetMonitorsSimple()
     $g_iMonitorCount = $iMonitorCount
     $g_aMonitors = $aMonitors
     
+    ; Die Werte kommen aus @DesktopWidth - sie liegen bereits im
+    ; Koordinatenraum der Fenster-APIs, eine Umrechnung entfaellt.
+    $g_fMonitorCoordinateScale = 1.0
+
     Return $aMonitors
 EndFunc
 
@@ -195,7 +204,18 @@ ReDim $g_aMonitorHandles[$iMonitorCount + 1]
         _LogDebug("Monitor " & $i & ": " & $aMonitors[$i][0] & "x" & $aMonitors[$i][1] & " @ " & $aMonitors[$i][2] & "," & $aMonitors[$i][3])
     Next
     
+    ; Die Anzahl muss vor der Umrechnung stehen - die beiden Helfer laufen
+    ; ueber $aMonitors[0][0].
     $aMonitors[0][0] = $iMonitorCount
+
+    ; GetMonitorInfo liefert physische Pixel, die Fenster-APIs in einem
+    ; DPI-unaware Prozess virtualisierte Koordinaten. Beide Welten auf
+    ; denselben Nenner bringen, sonst treffen alle Vergleiche
+    ; (Slide-Ziel, Visible-Edge, Fensterrueckholung) die falsche Stelle.
+    Local $fScale = _GetMonitorCoordinateScale($aMonitors)
+    _ScaleMonitorRects($aMonitors, $fScale)
+    $g_fMonitorCoordinateScale = $fScale
+
     $g_iMonitorCount = $iMonitorCount
     $g_aMonitors = $aMonitors
     
@@ -230,7 +250,8 @@ Func _GetMonitorsExtended()
     Local $aDisplays[1][6] ; [Index][DeviceName, Left, Top, Width, Height, Primary]
     Local $iDisplayCount = 0
 
-    ; Diese Methode sortiert um - gespeicherte Monitor-Handles passen nicht mehr
+    ; Diese Methode sortiert um - die Handles werden nach der Sortierung
+    ; neu zugeteilt, sonst liefert die DPI-Abfrage 0.
     ReDim $g_aMonitorHandles[1]
 
     ; DISPLAY_DEVICE Struktur
@@ -315,6 +336,18 @@ Func _GetMonitorsExtended()
     ; DEAKTIVIERT: Korrigiere die Positionierung für physische Auflösungen
     ; Die Windows-Positionen sind korrekt und sollen nicht überschrieben werden
     ; _CorrectMonitorPositions($aMonitors, $aDisplays)
+
+    ; Die Handles vor der Umrechnung zuordnen - die Rechtecke muessen da
+    ; noch in physischen Pixeln vorliegen.
+    _CollectMonitorHandlesByRect($aMonitors)
+
+    ; GetMonitorInfo liefert physische Pixel, die Fenster-APIs in einem
+    ; DPI-unaware Prozess virtualisierte Koordinaten. Beide Welten auf
+    ; denselben Nenner bringen, sonst treffen alle Vergleiche
+    ; (Slide-Ziel, Visible-Edge, Fensterrueckholung) die falsche Stelle.
+    Local $fScale = _GetMonitorCoordinateScale($aMonitors)
+    _ScaleMonitorRects($aMonitors, $fScale)
+    $g_fMonitorCoordinateScale = $fScale
 
     $g_iMonitorCount = $iDisplayCount
     $g_aMonitors = $aMonitors
@@ -918,6 +951,76 @@ Func _GetPhysicalLeftMonitor($iWindowsMonitor)
     Local $iPhysicalPos = _GetPhysicalPositionByWindowsMonitor($iWindowsMonitor)
     If $iPhysicalPos <= 1 Then Return 0  ; Ist bereits ganz links
     Return _GetWindowsMonitorByPhysicalPosition($iPhysicalPos - 1)
+EndFunc
+
+; Rechnet die Monitor-Rechtecke in den Koordinatenraum der Fenster-APIs um.
+; Der Faktor 1.0 bedeutet, dass beide Raeume identisch sind.
+Func _ScaleMonitorRects(ByRef $aMonitors, $fScale)
+    If Not IsArray($aMonitors) Then Return
+    If $fScale = 1.0 Then Return
+
+    For $i = 1 To $aMonitors[0][0]
+        $aMonitors[$i][0] = Int($aMonitors[$i][0] * $fScale)
+        $aMonitors[$i][1] = Int($aMonitors[$i][1] * $fScale)
+        $aMonitors[$i][2] = Int($aMonitors[$i][2] * $fScale)
+        $aMonitors[$i][3] = Int($aMonitors[$i][3] * $fScale)
+    Next
+EndFunc
+
+; Ordnet die HMONITOR-Handles den Monitoren zu, indem die Rechtecke verglichen
+; werden. Die erweiterte Erkennung sortiert nach Display-Nummer - die
+; Reihenfolge der Handles entspricht dann nicht mehr der Monitor-Reihenfolge
+; und die DPI-Abfrage liefe ins Leere.
+Func _CollectMonitorHandlesByRect($aMonitors)
+    If Not IsArray($aMonitors) Then Return
+    If $aMonitors[0][0] < 1 Then Return
+
+    Local $tData = DllStructCreate("int Count;handle Monitors[12]")
+    Local $hCallback = DllCallbackRegister("_MonitorEnumCallback", "bool", "handle;handle;ptr;lparam")
+    If $hCallback = 0 Then
+        _LogWarning("Monitor-Handles nicht zuordenbar - die DPI-Erkennung nutzt die Heuristik")
+        Return
+    EndIf
+
+    Local $aEnum = DllCall("user32.dll", "bool", "EnumDisplayMonitors", "handle", 0, "ptr", 0, _
+                           "ptr", DllCallbackGetPtr($hCallback), "lparam", DllStructGetPtr($tData))
+    DllCallbackFree($hCallback)
+    If @error Then
+        _LogWarning("Monitor-Handles nicht zuordenbar - die DPI-Erkennung nutzt die Heuristik")
+        Return
+    EndIf
+    If Not $aEnum[0] Then
+        _LogWarning("Monitor-Handles nicht zuordenbar - die DPI-Erkennung nutzt die Heuristik")
+        Return
+    EndIf
+
+    Local $iCount = DllStructGetData($tData, "Count")
+    ReDim $g_aMonitorHandles[$aMonitors[0][0] + 1]
+
+    For $i = 1 To $iCount
+        Local $hMonitor = DllStructGetData($tData, "Monitors", $i)
+
+        Local $tMonitorInfo = DllStructCreate("dword Size;int Left;int Top;int Right;int Bottom;int WorkLeft;int WorkTop;int WorkRight;int WorkBottom;dword Flags")
+        DllStructSetData($tMonitorInfo, "Size", DllStructGetSize($tMonitorInfo))
+
+        Local $aResult = DllCall("user32.dll", "bool", "GetMonitorInfo", "handle", $hMonitor, "ptr", DllStructGetPtr($tMonitorInfo))
+        If @error Then ContinueLoop
+        If Not $aResult[0] Then ContinueLoop
+
+        ; Ueber die Position zuordnen, nicht ueber die Groesse: die beiden
+        ; Quellen koennen unterschiedliche Aufloesungen melden (effektive
+        ; DEVMODE-Aufloesung gegen physische GetMonitorInfo-Pixel).
+        Local $iLeft = DllStructGetData($tMonitorInfo, "Left")
+        Local $iTop = DllStructGetData($tMonitorInfo, "Top")
+
+        For $j = 1 To $aMonitors[0][0]
+            If $g_aMonitorHandles[$j] = 0 And _
+               $aMonitors[$j][2] = $iLeft And $aMonitors[$j][3] = $iTop Then
+                $g_aMonitorHandles[$j] = $hMonitor
+                ExitLoop
+            EndIf
+        Next
+    Next
 EndFunc
 
 ; Gibt den physisch rechten Nachbar-Monitor zurück

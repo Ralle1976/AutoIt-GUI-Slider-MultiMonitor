@@ -1,4 +1,4 @@
-# Architektur-Dokumentation
+﻿# Architektur-Dokumentation
 
 ## Überblick
 
@@ -48,6 +48,43 @@ Lebenszyklus unabhängig testbar bleiben:
   - `_InitVisualization()`, `_UpdateVisualization()`, `_CloseVisualization()`
   - Fensternachrichten (`WM_LBUTTONDOWN`, `WM_MOUSEMOVE`, `WM_MOUSELEAVE`)
 
+#### DpiAwareness.au3
+- **Zweck**: DPI-Awareness des Prozesses und Koordinatenraum der Monitore
+- **Hauptfunktionen**:
+  - `_InitDpiAwareness()`: setzt PER_MONITOR_AWARE_V2 (Fallback: PER_MONITOR,
+    dann SYSTEM). Wird nur von der eigenständigen App aufgerufen – eine UDF
+    darf die Awareness des Host-Prozesses nicht umstellen.
+  - `_GetDpiAwarenessMode()`: misst den effektiven Modus (ein Manifest im
+    Host kann ihn schon vorgegeben haben)
+  - `_GetMonitorDpi()`: DPI eines Monitors (0 = nicht ermittelbar)
+  - `_GetMonitorCoordinateScale()`: Faktor zwischen den physischen
+    Monitor-Rechtecken und dem Koordinatenraum der Fenster-APIs
+- **Warum**: `GetMonitorInfo` liefert physische Pixel, `WinGetPos` und
+  `MouseGetPos` liefern in einem DPI-unaware Prozess virtualisierte
+  Koordinaten. Wer beide direkt vergleicht, verfehlt Slide-Ziel und
+  Visible-Edge um genau den Skalierungsfaktor. Der Faktor wird gemessen,
+  nicht angenommen: virtueller Desktop aus den System-Metriken gegen die
+  Union der Monitor-Rechtecke.
+
+#### MonitorChange.au3
+- **Zweck**: Laufzeit-Änderungen des Monitor-Layouts erkennen und auffangen
+- **Hauptfunktionen**:
+  - `_GetMonitorLayoutFingerprint()`: stabile Signatur des Layouts
+  - `_ProbeMonitorLayout()`: liest das aktuelle Layout ohne den internen
+    Zustand zu verändern (Vergleich, bevor die autoritative Erkennung
+    die globalen Daten überschreibt)
+  - `_CheckMonitorLayoutChange()`: Abgleich in der Hauptschleife
+  - `_RefreshMonitorLayout()`: Neuerkennung und Abgleich des Zustands –
+    aktiver Monitor wird am identischen Rechteck wiedererkannt, sonst über
+    die Fensterposition, sonst über den primären Monitor
+  - `_RegisterMonitorChangeHandler()`: `WM_DISPLAYCHANGE`/`WM_DEVICECHANGE`
+- **Zwei Erkennungswege**: die Nachricht meldet sofort, der Abgleich in der
+  Hauptschleife ist der garantierte Weg – `WM_DISPLAYCHANGE` kommt nicht in
+  jeder Umgebung an (abgeschirmte Sitzung, entfernter Desktop, manche
+  Virtual-Display-Treiber).
+- **Ein Eigentümer**: Die Monitor-Geometrie pflegt dieses Modul. Der
+  Visualizer zeichnet sie nur.
+
 #### MonitorDetection.au3 – DEVMODEW
 `_DevModeStruct()` bildet `DEVMODEW` exakt ab (220 Bytes unter x64).
 Entscheidend: `dmPosition` liegt **an Offset 76** und ist ein **signierter
@@ -74,17 +111,24 @@ schlägt `EnumDisplaySettingsW` fehl.
   - Monitor Detection
   - GUI Defaults
   - Error Codes
+  - DPI Awareness
 
 ### 3. Datenfluss
 
 ```
-Monitor-Erkennung
+DPI-Awareness (einmalig, vor der ersten Koordinate)
+       ↓
+Monitor-Erkennung  →  Umrechnung in den Fenster-Koordinatenraum
        ↓
 Monitor-Array (g_aMonitors)
        ↓
 Slider-Logik
        ↓
 GUI-Bewegung
+
+Monitor-Layout-Änderung (WM_DISPLAYCHANGE oder Abgleich)
+       ↓
+Neuerkennung → aktiver Monitor neu zugeordnet → Visualizer aktualisiert
 ```
 
 ### 4. Animation-System

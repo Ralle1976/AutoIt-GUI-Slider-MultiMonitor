@@ -2,6 +2,7 @@
 #include "..\includes\GlobalVars.au3"
 #include "..\includes\Constants.au3"
 #include "MonitorDetection.au3"
+#include "DpiAwareness.au3"
 #include "Logging.au3"
 
 ; ==========================================
@@ -132,23 +133,12 @@ EndFunc
 
 ; Erkennt DPI-Skalierung über Windows-APIs
 Func _DetectMonitorDPIScale($iMonitor)
-    ; Verwende Windows API zur DPI-Erkennung
-    Local $hMonitor = _GetMonitorHandle($iMonitor)
-    If $hMonitor = 0 Then Return 0
-
-    ; GetDpiForMonitor API (Windows 8.1+). Die Out-Parameter müssen Variablen
-    ; sein: mit einem Literal (0) übergibt AutoIt einen NULL-Pointer, den die
-    ; API nicht beschreiben kann. Fehlt Shcore.dll (Windows 7), meldet DllCall
-    ; einen Fehler und wir nutzen die Heuristik.
-    Local $iDpiX = 0
-    Local $iDpiY = 0
-    DllCall("Shcore.dll", "int", "GetDpiForMonitor", "handle", $hMonitor, "int", 0, "uint*", $iDpiX, "uint*", $iDpiY)
-    If @error Then Return 0
-
-    Local $iDPI = $iDpiX ; X-DPI
+    ; Die DPI-Abfrage liegt in DpiAwareness.au3 - dort ist auch der
+    ; DPI-Awareness des Prozesses bekannt.
+    Local $iDPI = _GetMonitorDpi($iMonitor)
     If $iDPI <= 0 Then Return 0
 
-    Local $fScale = $iDPI / 96.0 ; 96 DPI = 100%
+    Local $fScale = $iDPI / $DPI_DEFAULT ; 96 DPI = 100%
 
     ; Runde auf Windows-typische Werte
     If $fScale >= 0.95 And $fScale <= 1.05 Then Return 1.0
@@ -184,14 +174,6 @@ Func _HeuristicScaleDetection($iMonitor)
 
     ; Standard-Wert
     Return 1.0
-EndFunc
-
-; Liefert den HMONITOR zum Monitor-Index (0 wenn unbekannt)
-Func _GetMonitorHandle($iMonitor)
-    ; $g_aMonitorHandles ist 1-basiert (Index 1..Anzahl der Monitore), deshalb
-    ; darf der letzte Monitor nicht ausgeschlossen werden.
-    If $iMonitor < 1 Or $iMonitor > UBound($g_aMonitorHandles) Then Return 0
-    Return $g_aMonitorHandles[$iMonitor]
 EndFunc
 
 ; Baut das im Visualizer gezeichnete Layout auf.

@@ -18,6 +18,7 @@ checks what actually breaks this project:
 * dllcall       - by-reference DllCall parameters must be variables
 * gdi           - every GDI+ object created in a function is disposed there
 * regressions   - guards for the bugs fixed in this hardening pass
+* display env   - DPI awareness and runtime monitor layout changes
 * hygiene       - no build artifacts, secrets, local user paths or PII
 
 Exit code 0 means every ERROR-level check passed.
@@ -33,9 +34,9 @@ import sys
 from au3_parser import build_programs, load_files
 from au3_rules import (
     check_blocks, check_devinfo, check_dllcall_byref, check_duplicate_includes,
-    check_encoding, check_file_sizes, check_gdi_balance, check_hygiene,
-    check_includes, check_regressions, check_short_circuit, check_symbols,
-    check_variables,
+    check_dpi_awareness, check_encoding, check_file_sizes, check_gdi_balance,
+    check_hygiene, check_includes, check_monitor_change, check_regressions,
+    check_short_circuit, check_symbols, check_variables,
 )
 
 
@@ -59,6 +60,8 @@ def main() -> int:
     issues += check_gdi_balance(files)
     issues += check_devinfo(files, by_rel)
     issues += check_regressions(files, by_rel)
+    issues += check_dpi_awareness(files, by_rel)
+    issues += check_monitor_change(files, by_rel)
     issues += check_hygiene(files)
     issues += check_file_sizes(files)
 

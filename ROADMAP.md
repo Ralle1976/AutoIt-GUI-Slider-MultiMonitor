@@ -1,4 +1,4 @@
-# Roadmap
+﻿# Roadmap
 
 ## Current Scope
 
@@ -8,9 +8,19 @@
 
 ## Near-Term Priorities
 
-- Harden coordinate calculations for mixed-DPI and negative virtual-screen layouts on Windows 10/11
 - Keep `src/config/settings.ini.example` and diagnostic scripts in `tests/` synchronized with `src/modules/`
-- Resolve edge cases when monitors are connected or rearranged at runtime
+- Extend the offline check suite with a rule set for the DEVMODEW struct and the coordinate spaces
+
+## Done
+
+- Mixed-DPI hardening: the process declares its DPI awareness (`DpiAwareness.au3`),
+  the monitor rectangles are converted into the coordinate space of the window
+  APIs, and the per-monitor DPI is read instead of guessed
+- Runtime monitor changes: a monitor that is plugged in, unplugged or
+  rearranged is detected (`MonitorChange.au3`), the active monitor is
+  re-assigned and the visualizer is refreshed
+- Negative virtual-screen layouts and the DEVMODEW struct are covered by the
+  offline reference model and the static analyzer
 
 ## Maintenance & Quality
 

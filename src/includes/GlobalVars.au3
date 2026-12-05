@@ -53,6 +53,15 @@ Global $g_iAutoSlideDelayOut = 500       ; Verzögerung vor Slide-Out (ms)
 Global $g_iAutoSlideDelayIn = 200        ; Verzögerung vor Slide-In (ms)
 #EndRegion Global Variables - Auto-Slide
 
+#Region Global Variables - Display Environment
+Global $g_iDpiAwarenessMode = 0          ; Effektiver DPI-Modus (siehe DpiAwareness.au3)
+Global $g_bDpiAwarenessInitialized = False ; Wurde die DPI-Awareness bereits gesetzt?
+Global $g_fMonitorCoordinateScale = 1.0  ; Faktor Monitor-Rechtecke -> Fenster-Koordinaten
+Global $g_sMonitorLayoutFingerprint = "" ; Signatur des zuletzt angewendeten Monitor-Layouts
+Global $g_bMonitorChangeHandlerActive = False ; Handler fuer Anzeigeraenderungen registriert?
+Global $g_iMonitorChangeCount = 0        ; Anzahl erkannter Monitor-Layout-Aenderungen
+#EndRegion Global Variables - Display Environment
+
 #Region Global Variables - GUI Controls
 Global $g_idLblMonitorInfo               ; Label für Monitor-Information
 Global $g_idLblStatus                    ; Status-Label
