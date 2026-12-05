@@ -55,7 +55,5 @@ Global Const $DPI_AWARENESS_PER_MONITOR_V2 = 3   ; Per-Monitor-DPI-aware v2 (Win
 Global Const $DPI_DEFAULT = 96                   ; Referenz-DPI bei 100% Skalierung
 #EndRegion Constants - DPI Awareness
 
-#Region Constants - WinAPI Fallbacks
-; Layered-Window-Flag, falls von den WinAPI-Includes nicht bereitgestellt
-If Not IsDeclared("LWA_COLORKEY") Then Global Const $LWA_COLORKEY = 0x00000001
-#EndRegion Constants - WinAPI Fallbacks
+; $LWA_COLORKEY kommt aus <WindowsConstants.au3> (AutoIt 3.3.12+) und wird
+; nicht lokal redefiniert - strict Au3Check meldet sonst eine Redeklaration.

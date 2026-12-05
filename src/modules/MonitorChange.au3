@@ -98,23 +98,24 @@ Func _ProbeMonitorLayout()
 EndFunc
 
 ; Registriert die Handler fuer Anzeigeraenderungen.
-; Fehlt die Unterstuetzung (aeltere AutoIt-Version), bleibt der Abgleich
-; der Layout-Signatur in der Hauptschleife aktiv.
+; GUIRegisterMsg gilt fuer alle AutoIt-GUI-Fenster; $hWnd dient nur als
+; Gueltigkeitspruefung der Aufrufstelle. Scheitert die Registrierung,
+; bleibt der Abgleich der Layout-Signatur in der Hauptschleife aktiv -
+; er ist die garantierte Rueckfallebene.
 Func _RegisterMonitorChangeHandler($hWnd)
     If $g_bMonitorChangeHandlerActive Then Return True
     If Not IsHWnd($hWnd) Then Return False
 
     Local $bRegistered = False
 
-    ; @error zuruecksetzen: es stammt sonst aus dem letzten DllCall und
-    ; wuerde eine erfolgreiche Registrierung verwerfen.
-    @error = 0
-    Local $bDisplay = RegisterWindowProc("WM_DISPLAYCHANGE", "_OnMonitorLayoutChanged", $hWnd)
-    If Not @error And $bDisplay Then $bRegistered = True
+    ; AutoIt-GUI-Fenster erhalten WM_DISPLAYCHANGE/WM_DEVICECHANGE ueber
+    ; GUIRegisterMsg; ein WndProc-Hook in fremde Fenster wuerde Subclassing
+    ; brauchen und ist fuer diesen Zweck nicht noetig.
+    Local $bDisplay = GUIRegisterMsg($WM_DISPLAYCHANGE, "_OnMonitorLayoutChanged")
+    If $bDisplay Then $bRegistered = True
 
-    @error = 0
-    Local $bDevice = RegisterWindowProc("WM_DEVICECHANGE", "_OnMonitorLayoutChanged", $hWnd)
-    If Not @error And $bDevice Then $bRegistered = True
+    Local $bDevice = GUIRegisterMsg($WM_DEVICECHANGE, "_OnMonitorLayoutChanged")
+    If $bDevice Then $bRegistered = True
 
     $g_bMonitorChangeHandlerActive = $bRegistered
     If $bRegistered Then
