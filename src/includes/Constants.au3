@@ -44,6 +44,8 @@ Global Const $ERR_NO_MONITORS = -1
 Global Const $ERR_INVALID_MONITOR = -2
 Global Const $ERR_ANIMATION_ACTIVE = -3
 Global Const $ERR_CONFIG_NOT_FOUND = -4
+; Die Fahrt selbst ist gescheitert, z. B. weil das Fenster keine Position meldet
+Global Const $ERR_SLIDE_FAILED = -5
 #EndRegion Constants - Error Codes
 
 #Region Constants - DPI Awareness

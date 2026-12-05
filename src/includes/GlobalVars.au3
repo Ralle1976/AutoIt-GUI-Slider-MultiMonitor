@@ -34,6 +34,9 @@ Global $g_iAnimationSpeed = 20           ; Animationsgeschwindigkeit (ms)
 Global $g_iSlideSteps = 10               ; Anzahl der Animationsschritte
 Global $g_bIsAnimating = False           ; Animation läuft gerade
 Global $g_iVisibleEdgePixels = 8         ; Sichtbarer Rand in Pixel beim Ausfahren
+Global $g_aParkedPos[4] = [0, 0, 0, 0]   ; Fensterposition vor dem Ausfahren (X, Y, Breite, Höhe)
+Global $g_bParkedPosValid = False        ; $g_aParkedPos enthält eine gültige Position
+Global $g_aParkTarget[2] = [0, 0]        ; Parkziel des letzten Ausfahrens (X, Y)
 #EndRegion Global Variables - Animation
 
 #Region Global Variables - Configuration

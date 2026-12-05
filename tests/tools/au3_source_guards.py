@@ -16,16 +16,19 @@ from au3_parser import Au3File, Issue
 def check_regressions(files: list[Au3File], by_rel: dict[str, Au3File]) -> list[Issue]:
     issues = []
 
+    # The park target is computed in SlideGeometry.au3; SliderLogic.au3 only
+    # animates towards it. Neither may hardcode the visible edge.
+    geometry = by_rel.get("src/modules/SlideGeometry.au3")
     slider = by_rel.get("src/modules/SliderLogic.au3")
-    if slider:
-        if re.search(r"Local \$iVisiblePixels = 8\b", slider.text):
+    for au3 in (geometry, slider):
+        if au3 and re.search(r"Local \$iVisiblePixels = 8\b", au3.text):
             issues.append(Issue(
-                "ERROR", "REG001", slider.rel, 1,
+                "ERROR", "REG001", au3.rel, 1,
                 "hardcoded 8px visible edge instead of $g_iVisibleEdgePixels"))
-        if "$g_iVisibleEdgePixels" not in slider.text:
-            issues.append(Issue("ERROR", "REG002", slider.rel, 1,
-                                "slide animation does not use the configurable "
-                                "visible edge"))
+    if geometry and "$g_iVisibleEdgePixels" not in geometry.text:
+        issues.append(Issue("ERROR", "REG002", geometry.rel, 1,
+                            "the park target does not use the configurable "
+                            "visible edge"))
 
     for au3 in files:
         for lineno, line in enumerate(au3.code, start=1):

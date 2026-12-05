@@ -2,6 +2,7 @@
 #include "..\includes\GlobalVars.au3"
 #include "..\includes\Constants.au3"
 #include "MonitorDetection.au3"
+#include "SlideGeometry.au3"
 #include "Logging.au3"
 #include "Visualization.au3"
 
@@ -26,45 +27,47 @@ Func _SlideWindow($hWindow, $iScreenNum = Default, $sSide = Default, $sInOrOut =
     $g_bIsAnimating = True
     Local $bResult = __PerformSlideAnimation($hWindow, $iScreenNum, $sSide, $sInOrOut)
     $g_bIsAnimating = False
-    
+
+    ; @error ist Teil der Rueckgabe - die Fassade reicht ihn an den Host durch.
+    ; Ein Fehlschlag braucht deshalb einen eigenen Code, ein Erfolg die 0.
+    If Not $bResult Then Return SetError($ERR_SLIDE_FAILED, 0, False)
+
     ; Update globale Variablen
-    If $bResult Then
-        $g_iCurrentScreenNumber = $iScreenNum
-        
-        _LogDebug("=== _SlideWindow STATUS UPDATE ===")
-        _LogDebug("Slide-Aktion: " & $sSide & " -> " & $sInOrOut)
-        _LogDebug("Auto-Slide aktiv: " & $g_bAutoSlideActive_Internal)
-        
-        ; WICHTIG: Überschreibe g_sSwitchSide nur bei manuellen Slides, NICHT bei Auto-Slide!
-        If Not $g_bAutoSlideActive_Internal Then
-            _LogDebug("MANUELLER SLIDE - Setze g_sSwitchSide: '" & $g_sSwitchSide & "' -> '" & $sSide & "'")
-            $g_sSwitchSide = $sSide
-            _LogDebug("Manueller Slide: g_sSwitchSide auf '" & $sSide & "' gesetzt")
-        Else
-            _LogDebug("AUTO-SLIDE - g_sSwitchSide NICHT überschrieben (bleibt: '" & $g_sSwitchSide & "')")
-        EndIf
-        
-        $g_bWindowIsOut = ($sInOrOut = $ANIM_OUT)
-        _LogDebug("Setze g_bWindowIsOut=" & $g_bWindowIsOut)
-        
-        If $sInOrOut = $ANIM_OUT Then
-            $g_sWindowIsAt = $sSide
-            _LogDebug("Slide OUT - Setze g_sWindowIsAt='" & $sSide & "'")
-        Else
-            $g_sWindowIsAt = $POS_CENTER  ; Nach Slide IN ist das Fenster zentriert
-            _LogDebug("Slide IN - Setze g_sWindowIsAt='Center'")
-            ; WICHTIG: Bei Auto-Slide IN behalte die vorherige Slide-Richtung für den nächsten manuellen Klick
-            If $g_bAutoSlideActive_Internal Then
-                _LogDebug("Auto-Slide IN: Behalte g_sSwitchSide='" & $g_sSwitchSide & "' für nächsten manuellen Slide")
-            EndIf
-        EndIf
-        
-        _LogInfo("=== STATUS FINAL ===")
-        _LogInfo("WindowIsOut=" & $g_bWindowIsOut & ", WindowIsAt=" & $g_sWindowIsAt & ", SwitchSide=" & $g_sSwitchSide)
-        _LogInfo("=== STATUS ENDE ===")
+    $g_iCurrentScreenNumber = $iScreenNum
+
+    _LogDebug("=== _SlideWindow STATUS UPDATE ===")
+    _LogDebug("Slide-Aktion: " & $sSide & " -> " & $sInOrOut)
+    _LogDebug("Auto-Slide aktiv: " & $g_bAutoSlideActive_Internal)
+
+    ; WICHTIG: Überschreibe g_sSwitchSide nur bei manuellen Slides, NICHT bei Auto-Slide!
+    If Not $g_bAutoSlideActive_Internal Then
+        _LogDebug("MANUELLER SLIDE - Setze g_sSwitchSide: '" & $g_sSwitchSide & "' -> '" & $sSide & "'")
+        $g_sSwitchSide = $sSide
+        _LogDebug("Manueller Slide: g_sSwitchSide auf '" & $sSide & "' gesetzt")
+    Else
+        _LogDebug("AUTO-SLIDE - g_sSwitchSide NICHT überschrieben (bleibt: '" & $g_sSwitchSide & "')")
     EndIf
-    
-    Return $bResult
+
+    $g_bWindowIsOut = ($sInOrOut = $ANIM_OUT)
+    _LogDebug("Setze g_bWindowIsOut=" & $g_bWindowIsOut)
+
+    If $sInOrOut = $ANIM_OUT Then
+        $g_sWindowIsAt = $sSide
+        _LogDebug("Slide OUT - Setze g_sWindowIsAt='" & $sSide & "'")
+    Else
+        $g_sWindowIsAt = $POS_CENTER  ; Nach Slide IN ist das Fenster zentriert
+        _LogDebug("Slide IN - Setze g_sWindowIsAt='Center'")
+        ; WICHTIG: Bei Auto-Slide IN behalte die vorherige Slide-Richtung für den nächsten manuellen Klick
+        If $g_bAutoSlideActive_Internal Then
+            _LogDebug("Auto-Slide IN: Behalte g_sSwitchSide='" & $g_sSwitchSide & "' für den nächsten manuellen Slide")
+        EndIf
+    EndIf
+
+    _LogInfo("=== STATUS FINAL ===")
+    _LogInfo("WindowIsOut=" & $g_bWindowIsOut & ", WindowIsAt=" & $g_sWindowIsAt & ", SwitchSide=" & $g_sSwitchSide)
+    _LogInfo("=== STATUS ENDE ===")
+
+    Return SetError(0, 0, True)
 EndFunc
 
 ; Interne Funktion für die Animation (basierend auf Original-Code)
@@ -90,116 +93,33 @@ Func __PerformSlideAnimation($hWindow, $iScreenNum, $sSide, $sInOrOut)
     _LogDebug("Fenster - Position: X=" & $aWindowPos[0] & ", Y=" & $aWindowPos[1] & _
              ", Breite=" & $aWindowPos[2] & ", Höhe=" & $aWindowPos[3])
     
-    ; Berechne wie viel vom Fenster sichtbar bleiben soll (konfigurierbarer Rand)
-    Local $iVisiblePixels = $g_iVisibleEdgePixels
-    If $iVisiblePixels < 1 Then $iVisiblePixels = 8
+    Local $bSlideOut = ($sInOrOut = $ANIM_OUT Or $sInOrOut = "Out")
+    Local $aTarget
+
+    If $bSlideOut Then
+        $aTarget = _ParkWindow($aWindowPos[0], $aWindowPos[1], $aWindowPos[2], $aWindowPos[3], $iScreenNum, $sSide)
+    Else
+        $aTarget = _GetSlideInPosition($aWindowPos[0], $aWindowPos[1], $aWindowPos[2], $aWindowPos[3], $iScreenNum, $sSide)
+        $g_bParkedPosValid = False
+    EndIf
 
     ; Animationsgeschwindigkeit aus der Konfiguration anwenden
     Local $iSleepMs = $g_iAnimationSpeed
     If $iSleepMs < 1 Then $iSleepMs = 20
-    
-    ; Animation in 10 Schritten
-    Switch $sSide
-        Case $POS_LEFT, "Left"
-            If $sInOrOut = $ANIM_OUT Or $sInOrOut = "Out" Then
-                ; SLIDE OUT: Fenster fährt nach links heraus (8 Pixel bleiben sichtbar)
-                Local $iFinalX = $g_aMonitors[$iScreenNum][2] - $aWindowPos[2] + $iVisiblePixels
-                Local $iStepSize = ($aWindowPos[0] - $iFinalX) / 10
-                
-                For $i = 0 To 10
-                    Local $iNewX = $aWindowPos[0] - ($iStepSize * $i)
-                    WinMove($hWindow, "", $iNewX, $aWindowPos[1])
-                    _UpdateVisualization()
-                    Sleep($iSleepMs)
-                Next
-            Else
-                ; SLIDE IN: Fenster fährt von ausgefahrener Position zurück in den Monitor
-                Local $iFinalX = $g_aMonitors[$iScreenNum][2] + 50  ; 50 Pixel vom linken Rand
-                Local $iStepSize = ($iFinalX - $aWindowPos[0]) / 10
-                
-                For $i = 0 To 10
-                    Local $iNewX = $aWindowPos[0] + ($iStepSize * $i)
-                    WinMove($hWindow, "", $iNewX, $aWindowPos[1])
-                    _UpdateVisualization()
-                    Sleep($iSleepMs)
-                Next
-            EndIf
-            
-        Case $POS_RIGHT, "Right"
-            If $sInOrOut = $ANIM_OUT Or $sInOrOut = "Out" Then
-                ; SLIDE OUT: Fenster fährt nach rechts heraus (8 Pixel bleiben sichtbar)
-                Local $iFinalX = $g_aMonitors[$iScreenNum][2] + $g_aMonitors[$iScreenNum][0] - $iVisiblePixels
-                Local $iStepSize = ($iFinalX - $aWindowPos[0]) / 10
-                
-                For $i = 0 To 10
-                    Local $iNewX = $aWindowPos[0] + ($iStepSize * $i)
-                    WinMove($hWindow, "", $iNewX, $aWindowPos[1])
-                    _UpdateVisualization()
-                    Sleep($iSleepMs)
-                Next
-            Else
-                ; SLIDE IN: Fenster fährt von ausgefahrener Position zurück in den Monitor
-                Local $iFinalX = $g_aMonitors[$iScreenNum][2] + $g_aMonitors[$iScreenNum][0] - $aWindowPos[2] - 50  ; 50 Pixel vom rechten Rand
-                Local $iStepSize = ($aWindowPos[0] - $iFinalX) / 10
-                
-                For $i = 0 To 10
-                    Local $iNewX = $aWindowPos[0] - ($iStepSize * $i)
-                    WinMove($hWindow, "", $iNewX, $aWindowPos[1])
-                    _UpdateVisualization()
-                    Sleep($iSleepMs)
-                Next
-            EndIf
-            
-        Case $POS_TOP, "Top"
-            If $sInOrOut = $ANIM_OUT Or $sInOrOut = "Out" Then
-                ; SLIDE OUT: Fenster fährt nach oben heraus (8 Pixel bleiben sichtbar)
-                Local $iFinalY = $g_aMonitors[$iScreenNum][3] - $aWindowPos[3] + $iVisiblePixels
-                Local $iStepSize = ($aWindowPos[1] - $iFinalY) / 10
-                
-                For $i = 0 To 10
-                    Local $iNewY = $aWindowPos[1] - ($iStepSize * $i)
-                    WinMove($hWindow, "", $aWindowPos[0], $iNewY)
-                    _UpdateVisualization()
-                    Sleep($iSleepMs)
-                Next
-            Else
-                ; SLIDE IN: Fenster fährt von ausgefahrener Position zurück in den Monitor
-                Local $iFinalY = $g_aMonitors[$iScreenNum][3] + 50  ; 50 Pixel vom oberen Rand
-                Local $iStepSize = ($iFinalY - $aWindowPos[1]) / 10
-                
-                For $i = 0 To 10
-                    Local $iNewY = $aWindowPos[1] + ($iStepSize * $i)
-                    WinMove($hWindow, "", $aWindowPos[0], $iNewY)
-                    _UpdateVisualization()
-                    Sleep($iSleepMs)
-                Next
-            EndIf
-            
-        Case $POS_BOTTOM, "Bottom"
-            If $sInOrOut = $ANIM_OUT Or $sInOrOut = "Out" Then
-                ; SLIDE OUT: Fenster fährt nach unten heraus (8 Pixel bleiben sichtbar)
-                Local $iFinalY = $g_aMonitors[$iScreenNum][3] + $g_aMonitors[$iScreenNum][1] - $iVisiblePixels
-                Local $iStepSize = ($iFinalY - $aWindowPos[1]) / 10
-                
-                For $i = 0 To 10
-                    Local $iNewY = $aWindowPos[1] + ($iStepSize * $i)
-                    WinMove($hWindow, "", $aWindowPos[0], $iNewY)
-                    _UpdateVisualization()
-                    Sleep($iSleepMs)
-                Next
-            Else
-                ; SLIDE IN: Fenster fährt von ausgefahrener Position zurück in den Monitor
-                Local $iFinalY = $g_aMonitors[$iScreenNum][3] + $g_aMonitors[$iScreenNum][1] - $aWindowPos[3] - 50  ; 50 Pixel vom unteren Rand
-                Local $iStepSize = ($aWindowPos[1] - $iFinalY) / 10
-                
-                For $i = 0 To 10
-                    Local $iNewY = $aWindowPos[1] - ($iStepSize * $i)
-                    WinMove($hWindow, "", $aWindowPos[0], $iNewY)
-                    _UpdateVisualization()
-                    Sleep($iSleepMs)
-                Next
-            EndIf
-    EndSwitch
+
+    ; Animationsschritte aus der Konfiguration (INI: SlideSteps)
+    Local $iSteps = $g_iSlideSteps
+    If $iSteps < 1 Then $iSteps = 10
+
+    Local $iDeltaX = $aTarget[0] - $aWindowPos[0]
+    Local $iDeltaY = $aTarget[1] - $aWindowPos[1]
+    Local $iProgress
+    For $i = 1 To $iSteps
+        $iProgress = $i / $iSteps
+        WinMove($hWindow, "", $aWindowPos[0] + ($iDeltaX * $iProgress), $aWindowPos[1] + ($iDeltaY * $iProgress))
+        _UpdateVisualization()
+        Sleep($iSleepMs)
+    Next
     
     _LogWindowPosition($hWindow, "Nach Animation")
     
@@ -329,6 +249,7 @@ Func _MoveToNextMonitor($hWindow, $sDirection)
         ; Update globale Variablen
         $g_iCurrentScreenNumber = $iNextMonitor
         $g_bWindowIsOut = False
+        $g_bParkedPosValid = False
         $g_sWindowIsAt = $POS_CENTER
         
         ; Optional: Slide-In Animation auf dem neuen Monitor
@@ -363,6 +284,7 @@ Func _CenterOnMonitor($hWindow, $iMonitor = Default)
     WinMove($hWindow, "", $iX, $iY)
     $g_iCurrentScreenNumber = $iMonitor
     $g_bWindowIsOut = False
+    $g_bParkedPosValid = False
     $g_sWindowIsAt = $POS_CENTER
     
     ; WICHTIG: g_sSwitchSide wird NICHT geändert, damit die manuelle Slide-Richtung erhalten bleibt
@@ -371,115 +293,63 @@ Func _CenterOnMonitor($hWindow, $iMonitor = Default)
     Return True
 EndFunc
 
+; Side a slid-out window is parked at
+Func _GetParkedSide()
+    Switch $g_sWindowIsAt
+        Case $POS_LEFT, $POS_RIGHT, $POS_TOP, $POS_BOTTOM
+            Return $g_sWindowIsAt
+    EndSwitch
+    Return $g_sSwitchSide
+EndFunc
+
 ; Toggle Slide In/Out
 Func _ToggleSlide($hWindow, $sDirection = Default)
     If $sDirection = Default Then $sDirection = $g_sSwitchSide
     
     If $g_bWindowIsOut Then
+        ; Slide in from the side the window is parked at - auto-slide may have
+        ; used a temporary direction that g_sSwitchSide does not know.
+        $sDirection = _GetParkedSide()
         Return _SlideWindow($hWindow, $g_iCurrentScreenNumber, $sDirection, $ANIM_IN)
     Else
         Return _SlideWindow($hWindow, $g_iCurrentScreenNumber, $sDirection, $ANIM_OUT)
     EndIf
 EndFunc
 
-; Prüft ob ein Fenster außerhalb des sichtbaren Bereichs ist
+; Prueft ob ein Fenster verloren ist. Ein ausgefahrenes Fenster steht bewusst
+; ausserhalb des sichtbaren Bereichs und gilt nur dann als verloren, wenn
+; sein sichtbarer Rand keinen Monitor mehr beruehrt (z. B. Monitor abgezogen).
 Func _IsWindowOutOfBounds($iX, $iY, $iW, $iH)
-    ; Berechne die Grenzen des virtuellen Desktops
-    Local $iVirtualLeft = 999999, $iVirtualTop = 999999
-    Local $iVirtualRight = -999999, $iVirtualBottom = -999999
-    
-    For $i = 1 To $g_aMonitors[0][0]
-        If $g_aMonitors[$i][2] < $iVirtualLeft Then $iVirtualLeft = $g_aMonitors[$i][2]
-        If $g_aMonitors[$i][3] < $iVirtualTop Then $iVirtualTop = $g_aMonitors[$i][3]
-        If $g_aMonitors[$i][2] + $g_aMonitors[$i][0] > $iVirtualRight Then $iVirtualRight = $g_aMonitors[$i][2] + $g_aMonitors[$i][0]
-        If $g_aMonitors[$i][3] + $g_aMonitors[$i][1] > $iVirtualBottom Then $iVirtualBottom = $g_aMonitors[$i][3] + $g_aMonitors[$i][1]
-    Next
-    
-    ; Mindestens 100 Pixel müssen sichtbar sein
-    Local $iMinVisible = 100
-    
-    ; Prüfe ob Fenster außerhalb ist
-    If $iX + $iW < $iVirtualLeft + $iMinVisible Then Return True  ; Zu weit links
-    If $iX > $iVirtualRight - $iMinVisible Then Return True        ; Zu weit rechts
-    If $iY + $iH < $iVirtualTop + $iMinVisible Then Return True    ; Zu weit oben
-    If $iY > $iVirtualBottom - $iMinVisible Then Return True       ; Zu weit unten
-    
-    Return False
+    If $g_bWindowIsOut Then Return (_GetVisibleExtent($iX, $iY, $iW, $iH, True) = 0)
+    Return _IsRectOutOfBounds($iX, $iY, $iW, $iH)
 EndFunc
 
-; Bringt die GUI zurück in den sichtbaren Bereich
+; Bringt die GUI zurueck in den sichtbaren Bereich. Auf ausdruecklichen Wunsch
+; (Hotkey, Tray) holt sie auch ein ausgefahrenes Fenster zurueck.
 Func _RecoverLostWindow($hWindow)
-    _LogWarning("Führe GUI-Wiederherstellung aus...")
-    
     Local $aPos = WinGetPos($hWindow)
     If Not IsArray($aPos) Then
         _LogError("Konnte Fensterposition nicht ermitteln")
         Return False
     EndIf
-    
+
     _LogDebug("Aktuelle Position: X=" & $aPos[0] & ", Y=" & $aPos[1])
-    
-    ; Berechne die Grenzen des virtuellen Desktops
-    Local $iVirtualLeft = 999999, $iVirtualTop = 999999
-    Local $iVirtualRight = -999999, $iVirtualBottom = -999999
-    
-    For $i = 1 To $g_aMonitors[0][0]
-        If $g_aMonitors[$i][2] < $iVirtualLeft Then $iVirtualLeft = $g_aMonitors[$i][2]
-        If $g_aMonitors[$i][3] < $iVirtualTop Then $iVirtualTop = $g_aMonitors[$i][3]
-        If $g_aMonitors[$i][2] + $g_aMonitors[$i][0] > $iVirtualRight Then $iVirtualRight = $g_aMonitors[$i][2] + $g_aMonitors[$i][0]
-        If $g_aMonitors[$i][3] + $g_aMonitors[$i][1] > $iVirtualBottom Then $iVirtualBottom = $g_aMonitors[$i][3] + $g_aMonitors[$i][1]
-    Next
-    
-    ; Prüfe ob Fenster außerhalb ist
-    Local $bNeedRecovery = False
-    Local $iNewX = $aPos[0], $iNewY = $aPos[1]
-    
-    ; Mindestens 100 Pixel müssen sichtbar sein
-    Local $iMinVisible = 100
-    
-    If $aPos[0] + $aPos[2] < $iVirtualLeft + $iMinVisible Then
-        $iNewX = $iVirtualLeft
-        $bNeedRecovery = True
-        _LogInfo("Fenster zu weit links")
-    ElseIf $aPos[0] > $iVirtualRight - $iMinVisible Then
-        $iNewX = $iVirtualRight - $aPos[2]
-        $bNeedRecovery = True
-        _LogInfo("Fenster zu weit rechts")
+
+    If Not $g_bWindowIsOut And Not _IsWindowOutOfBounds($aPos[0], $aPos[1], $aPos[2], $aPos[3]) Then
+        _LogInfo("GUI ist im sichtbaren Bereich")
+        Return True
     EndIf
-    
-    If $aPos[1] + $aPos[3] < $iVirtualTop + $iMinVisible Then
-        $iNewY = $iVirtualTop
-        $bNeedRecovery = True
-        _LogInfo("Fenster zu weit oben")
-    ElseIf $aPos[1] > $iVirtualBottom - $iMinVisible Then
-        $iNewY = $iVirtualBottom - $aPos[3]
-        $bNeedRecovery = True
-        _LogInfo("Fenster zu weit unten")
+
+    ; Zielmonitor: der aktuelle, sonst der unter dem Fenster, sonst der primaere
+    Local $iTargetMonitor = $g_iCurrentScreenNumber
+    If $iTargetMonitor < 1 Or $iTargetMonitor > $g_aMonitors[0][0] Then
+        $iTargetMonitor = _GetMonitorAtPoint($aPos[0] + $aPos[2] / 2, $aPos[1] + $aPos[3] / 2)
+        If $iTargetMonitor < 1 Then $iTargetMonitor = _GetPrimaryMonitor()
+        If $iTargetMonitor < 1 Then $iTargetMonitor = 1
+        _LogWarning("Korrigiere ungueltigen Monitor-Index von " & $g_iCurrentScreenNumber & " auf " & $iTargetMonitor)
+        $g_iCurrentScreenNumber = $iTargetMonitor
     EndIf
-    
-    ; Wenn Wiederherstellung nötig, zentriere auf aktuellem Monitor
-    If $bNeedRecovery Then
-        ; Stelle sicher, dass wir einen gültigen Monitor-Index haben
-        Local $iTargetMonitor = $g_iCurrentScreenNumber
-        If $iTargetMonitor < 1 Or $iTargetMonitor > $g_aMonitors[0][0] Then
-            ; Finde den Monitor, auf dem das Fenster aktuell ist
-            $iTargetMonitor = _GetMonitorAtPoint($aPos[0] + $aPos[2]/2, $aPos[1] + $aPos[3]/2)
-            If $iTargetMonitor < 1 Then
-                ; Fallback auf primären Monitor
-                $iTargetMonitor = _GetPrimaryMonitor()
-                If $iTargetMonitor < 1 Then
-                    ; Letzter Fallback auf Monitor 1
-                    $iTargetMonitor = 1
-                EndIf
-            EndIf
-            _LogWarning("Korrigiere ungültigen Monitor-Index von " & $g_iCurrentScreenNumber & " auf " & $iTargetMonitor)
-            $g_iCurrentScreenNumber = $iTargetMonitor
-        EndIf
-        
-        _LogInfo("Zentriere GUI auf Monitor " & $iTargetMonitor)
-        Return _CenterOnMonitor($hWindow, $iTargetMonitor)
-    EndIf
-    
-    _LogInfo("GUI ist im sichtbaren Bereich")
-    Return True
+
+    _LogWarning("Fuehre GUI-Wiederherstellung aus - zentriere auf Monitor " & $iTargetMonitor)
+    Return _CenterOnMonitor($hWindow, $iTargetMonitor)
 EndFunc

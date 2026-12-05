@@ -390,7 +390,8 @@ Func _ShowGUI()
         EndSwitch
     EndIf
 
-    ; Zeige GUI
+    ; Die Rand-Position ist eine Einfahr-Position, kein Park-Zustand
+    $g_bWindowIsOut = False
     GUISetState(@SW_SHOW, $g_hMainGUI)
 
     ; Animiere wenn gewünscht

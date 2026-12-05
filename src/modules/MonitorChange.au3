@@ -1,4 +1,5 @@
 ﻿#include-once
+#include <WindowsConstants.au3>
 #include "..\includes\GlobalVars.au3"
 #include "..\includes\Constants.au3"
 #include "Logging.au3"
@@ -226,8 +227,9 @@ Func _RefreshMonitorLayout()
     _UpdateVisualization()
 
     ; Liegt das Fenster ausserhalb des neuen virtuellen Desktops, wird es
-    ; auf den aktiven Monitor zurueckgeholt
-    If IsHWnd($g_hMainGUI) Then
+    ; auf den aktiven Monitor zurueckgeholt. Ein minimiertes Fenster meldet
+    ; -32000/-32000 und wird deshalb ausgelassen.
+    If IsHWnd($g_hMainGUI) And BitAND(WinGetState($g_hMainGUI), $WIN_STATE_MINIMIZED) = 0 Then
         Local $aPos = WinGetPos($g_hMainGUI)
         If IsArray($aPos) Then
             If _IsWindowOutOfBounds($aPos[0], $aPos[1], $aPos[2], $aPos[3]) Then

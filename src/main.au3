@@ -146,12 +146,15 @@ Func _Main()
             ; Auto-Slide prüfen
             _CheckAutoSlide($g_hMainGUI)
 
-            ; Automatische GUI-Wiederherstellung wenn außerhalb
-            Local $aPos = WinGetPos($g_hMainGUI)
-            If IsArray($aPos) Then
-                If _IsWindowOutOfBounds($aPos[0], $aPos[1], $aPos[2], $aPos[3]) Then
-                    _LogWarning("GUI ist außerhalb des sichtbaren Bereichs - starte automatische Wiederherstellung")
-                    _RecoverLostWindow($g_hMainGUI)
+            ; Automatische GUI-Wiederherstellung wenn außerhalb. Ein minimiertes
+            ; Fenster meldet -32000/-32000 und ist deshalb nicht verloren.
+            If BitAND(WinGetState($g_hMainGUI), $WIN_STATE_MINIMIZED) = 0 Then
+                Local $aPos = WinGetPos($g_hMainGUI)
+                If IsArray($aPos) Then
+                    If _IsWindowOutOfBounds($aPos[0], $aPos[1], $aPos[2], $aPos[3]) Then
+                        _LogWarning("GUI ist außerhalb des sichtbaren Bereichs - starte automatische Wiederherstellung")
+                        _RecoverLostWindow($g_hMainGUI)
+                    EndIf
                 EndIf
             EndIf
 
