@@ -300,11 +300,12 @@ python scripts/run_checks.py
 Es prüft nacheinander:
 
 1. **Hygiene** - `scripts/check_public_hygiene.py` ohne Fundstellen
-2. **Syntax** - Au3Check im Strict-Modus über alle `.au3`-Dateien
-3. **Build** - `src/main.au3` wird mit Aut2Exe für x86 und x64 kompiliert (ohne UPX)
-4. **Tests** - alle Skripte unter `tests/`; dabei geöffnete Fenster werden automatisch geschlossen
+2. **Offline-Checks** - die deterministische Suite aus `tests/run_checks.py`
+3. **Syntax** - Au3Check im Strict-Modus über alle `.au3`-Dateien
+4. **Build** - `src/main.au3` wird mit Aut2Exe für x86 und x64 kompiliert (ohne UPX)
+5. **Tests** - alle Skripte unter `tests/`; dabei geöffnete Fenster werden automatisch geschlossen
 
-Bei Erfolg endet der Lauf mit `Gate PASSED: 4/4 check(s) passed.` Liegt AutoIt nicht im
+Bei Erfolg endet der Lauf mit `Gate PASSED: 5/5 check(s) passed.` Liegt AutoIt nicht im
 Standardinstallationspfad, wird das Verzeichnis per `--autoit-dir` oder über die
 Umgebungsvariable `AUTOIT_DIR` angegeben. Die Logdateien der Tests landen in `logs/` und
 `tests/logs/` (gitignored). Verifiziert mit AutoIt 3.3.16.1 und 3.3.18.0 unter Windows 11.

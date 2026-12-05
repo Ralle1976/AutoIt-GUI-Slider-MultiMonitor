@@ -3,6 +3,7 @@
 
 Runs, in order:
 - Public repository hygiene (scripts/check_public_hygiene.py)
+- The offline check suite (tests/run_checks.py, deterministic, no AutoIt)
 - AutoIt syntax check (Au3Check, strict mode) over every .au3 file in the tree
 - Build smoke test: src/main.au3 compiled with Aut2Exe for x86 and x64 (no UPX)
 - Test scripts under tests/; windows opened by a test are closed automatically
@@ -78,6 +79,15 @@ def check_hygiene() -> Result:
     if proc.returncode == 0:
         return decode(proc.stdout).strip().splitlines(), []
     return [], decode(proc.stderr + proc.stdout).strip().splitlines()
+
+
+def check_offline_gate() -> Result:
+    # Reuse the deterministic offline suite instead of duplicating it.
+    proc = run([sys.executable, "tests/run_checks.py"], cwd=REPO_ROOT)
+    text = (proc.stdout + proc.stderr).decode("utf-8", errors="replace").strip().splitlines()
+    if proc.returncode == 0:
+        return ["offline suite green"], []
+    return [], text
 
 
 def check_au3check(au3check: pathlib.Path) -> Result:
@@ -204,7 +214,10 @@ def main() -> int:
     args = parser.parse_args()
 
     autoit_dir = find_autoit_dir(args.autoit_dir)
-    checks: list[tuple[str, Callable[[], Result]]] = [("hygiene", check_hygiene)]
+    checks: list[tuple[str, Callable[[], Result]]] = [
+        ("hygiene", check_hygiene),
+        ("offline checks", check_offline_gate),
+    ]
     if autoit_dir is None:
         checks += [(name, toolchain_missing) for name in ("au3check", "build", "tests")]
     else:
