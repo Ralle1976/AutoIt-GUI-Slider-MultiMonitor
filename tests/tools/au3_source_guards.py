@@ -106,13 +106,15 @@ def check_dpi_awareness(files: list[Au3File], by_rel: dict[str, Au3File]) -> lis
                                     "monitor detection"))
 
     # A UDF must not change the awareness of the host process - that
-    # changes the layout of the host. It stays an opt-in function.
-    lib = by_rel.get("SliderSystem.au3")
-    if lib and re.search(r"^\s*_InitDpiAwareness\s*\(", lib.text,
-                         re.IGNORECASE | re.MULTILINE):
-        issues.append(Issue("ERROR", "DPI006", lib.rel, 1,
-                            "the UDF must not set the DPI awareness of the "
-                            "host process - offer it as an opt-in function"))
+    # changes the layout of the host. It stays an opt-in function. The
+    # check covers both entry points: the include shim and the facade.
+    for rel in ("SliderSystem.au3", "src/modules/SliderSystem.au3"):
+        lib = by_rel.get(rel)
+        if lib and re.search(r"^\s*_InitDpiAwareness\s*\(", lib.text,
+                             re.IGNORECASE | re.MULTILINE):
+            issues.append(Issue("ERROR", "DPI006", lib.rel, 1,
+                                "the UDF must not set the DPI awareness of the "
+                                "host process - offer it as an opt-in function"))
 
     mon = by_rel.get("src/modules/MonitorDetection.au3")
     if mon:

@@ -1,81 +1,139 @@
-; ==========================================
+﻿; ==========================================
 ; SliderSystem Facade
 ;
-; Kompakte Einbinde-API fuer Host-Anwendungen, wie sie die README
-; dokumentiert. Jeder Wrapper ruft ausschliesslich Funktionen und
-; globale Variablen der bestehenden Module auf - hier gibt es keine
-; eigene Logik, nur Mode-Dispatch und Initialisierung.
+; Single implementation of the public _SliderSystem_* API. The UDF at the
+; repository root (SliderSystem.au3) is the include path and forwards here.
 ;
-; Der Host erstellt sein eigenes GUI und uebergibt das Handle an
-; _SliderSystem_Init(); alle Module arbeiten danach auf diesem Fenster.
+; The host creates its own GUI and passes the handle to _SliderSystem_Init();
+; every module then works on that window. The facade never changes the DPI
+; awareness of the host process (see the DPI section of the README).
 ; ==========================================
 
 #include-once
+#include <GUIConstantsEx.au3>
+#include <WindowsConstants.au3>
 #include "..\includes\GlobalVars.au3"
 #include "..\includes\Constants.au3"
 #include "MonitorDetection.au3"
 #include "Logging.au3"
 #include "DpiAwareness.au3"
-#include "ConfigManager.au3"
 #include "SliderLogic.au3"
 #include "GUIControl.au3"
 #include "AutoSlideMode.au3"
 #include "Visualization.au3"
 #include "MonitorChange.au3"
 
-; Slider-Modi - dieselben Namen, die main.au3 loggt und die
-; drei Modus-Globalen in GlobalVars.au3 steuern.
+; Slider-Modi - dieselben Namen, die die drei Modus-Globalen steuern.
 Global Const $SLIDER_MODE_STANDARD = "Standard"
 Global Const $SLIDER_MODE_CLASSIC = "Classic"
 Global Const $SLIDER_MODE_DIRECT = "Direct"
 Global Const $SLIDER_MODE_CONTINUOUS = "Continuous"
 
-; Initialisiert das System fuer ein Host-GUI: Logging, DPI-Awareness,
-; Monitor-Erkennung, Konfiguration, Visualizer und Layout-Handler.
-; Das Handle wird als aktives Slider-Fenster uebernommen.
+Global $__SliderSystem_hTargetGUI = 0      ; Handle des Host-GUI
+Global $__SliderSystem_bInitialized = False
+Global $__SliderSystem_bAutoSlideIn = False
+Global $__SliderSystem_bVisualizerEnabled = False
+Global $__SliderSystem_bOwnsLog = False    ; Logging von der Fassade geoeffnet?
+
+; Initialisiert das System fuer ein Host-GUI: Logging, DPI-Pruefung,
+; Monitor-Erkennung und Startzustand. Das Handle wird als aktives
+; Slider-Fenster uebernommen. Rueckgabe: True, sonst False mit @error
+; 1 (kein Fensterhandle), 2 (Logging) oder 3 (keine Monitore).
 Func _SliderSystem_Init($hGUI)
-    If IsHWnd($hGUI) Then $g_hMainGUI = $hGUI
+    If Not IsHWnd($hGUI) Then Return SetError(1, 0, False)
 
-    If Not _InitLogging() Then Return False
-    _InitDpiAwareness()
+    ; Bereits initialisiert?
+    If $__SliderSystem_bInitialized Then
+        _SliderSystem_Cleanup()
+    EndIf
 
+    ; Logging nur dann wieder schliessen, wenn die Fassade selbst geoeffnet hat
+    $__SliderSystem_bOwnsLog = ($g_hLogFile = -1)
+    If Not _InitLogging() Then
+        $__SliderSystem_bOwnsLog = False
+        Return SetError(2, 0, False)
+    EndIf
+
+    ; DPI-Awareness des Host-Prozesses pruefen. Die UDF stellt sie nicht
+    ; eigenmaechtig um - das wuerde das Layout des Hosts veraendern. Der
+    ; Aufrufer kann _InitDpiAwareness() vor _SliderSystem_Init() aufrufen.
+    If $g_iDpiAwarenessMode = 0 Then
+        $g_iDpiAwarenessMode = _GetDpiAwarenessMode()
+        If $g_iDpiAwarenessMode = 0 Then
+            _LogWarning("Host-Prozess ist DPI-unaware - Monitor-Koordinaten werden von Windows virtualisiert. " & _
+                        "Rufe _InitDpiAwareness() vor _SliderSystem_Init() auf, um das zu vermeiden.")
+        EndIf
+    EndIf
+
+    ; Monitor-System initialisieren
     Local $aMonitors = _GetMonitors()
-    If Not _IsUsableMonitorArray($aMonitors) Then
-        _LogError("SliderSystem: keine Monitore erkannt")
-        Return False
-    EndIf
+    If Not _IsUsableMonitorArray($aMonitors) Then Return SetError(3, 0, False)
 
-    If Not _LoadConfig() Then
-        _LogError("SliderSystem: Konfiguration konnte nicht geladen werden")
-        Return False
-    EndIf
+    ; GUI-Handle speichern
+    $__SliderSystem_hTargetGUI = $hGUI
+    $g_hMainGUI = $hGUI
 
-    If $g_iCurrentScreenNumber < 1 Or $g_iCurrentScreenNumber > $aMonitors[0][0] Then
-        _LogWarning("SliderSystem: ungueltiger Monitor-Index " & $g_iCurrentScreenNumber & " - verwende Monitor 1")
+    ; Aktuelle Position ermitteln
+    Local $aPos = WinGetPos($hGUI)
+    If IsArray($aPos) Then
+        $g_iCurrentScreenNumber = _GetMonitorAtPoint($aPos[0] + $aPos[2] / 2, $aPos[1] + $aPos[3] / 2)
+    Else
         $g_iCurrentScreenNumber = 1
-        $g_iLastMonitor = 1
+    EndIf
+    If $g_iCurrentScreenNumber < 1 Or $g_iCurrentScreenNumber > $g_aMonitors[0][0] Then
+        $g_iCurrentScreenNumber = 1
     EndIf
 
-    If Not _InitVisualization() Then
-        _LogWarning("SliderSystem: Visualizer nicht initialisierbar - Fahrt ohne Visualizer fort")
-    EndIf
+    ; Status initialisieren
+    $g_bWindowIsOut = False
+    $g_sWindowIsAt = $POS_CENTER
+    $g_bIsAnimating = False
+    $g_bParkedPosValid = False
 
-    _RegisterMonitorChangeHandler($g_hMainGUI)
-    Return True
+    ; Modus-Flags zuruecksetzen
+    $g_bClassicSliderMode = False
+    $g_bDirectSlideMode = False
+    $g_bContinuousSlideMode = False
+
+    $__SliderSystem_bInitialized = True
+    _LogInfo("SliderSystem initialisiert fuer GUI: " & $hGUI)
+
+    Return SetError(0, 0, True)
 EndFunc
 
-; Gibt alle Subsysteme frei, die die Fassade gestartet hat.
-; Das Host-GUI selbst bleibt unberuehrt - sein Lebenszyklus liegt beim Host.
+; Gibt die Subsysteme frei, die die Fassade gestartet hat. Das Host-GUI selbst
+; bleibt unberuehrt - sein Lebenszyklus liegt beim Host.
 Func _SliderSystem_Cleanup()
-    _SaveConfig()
-    _SetAutoSlideMode(False)
-    _CloseVisualization()
-    Return True
+    If $__SliderSystem_bAutoSlideIn Then
+        _SetAutoSlideMode(False)
+        $__SliderSystem_bAutoSlideIn = False
+    EndIf
+
+    If $__SliderSystem_bVisualizerEnabled Then
+        _CloseVisualization()
+        $__SliderSystem_bVisualizerEnabled = False
+    EndIf
+
+    If $__SliderSystem_bOwnsLog Then
+        _LogInfo("SliderSystem cleanup abgeschlossen")
+        _CloseLogging()
+        $__SliderSystem_bOwnsLog = False
+    EndIf
+
+    $__SliderSystem_bInitialized = False
 EndFunc
 
-; Setzt genau einen Slider-Modus (wechselweiser Ausschluss wie in
-; main.au3). Standard setzt alle Modus-Flags zurueck.
+; Setzt genau einen Slider-Modus (wechselweiser Ausschluss wie in main.au3).
+; Standard setzt alle Modus-Flags zurueck. @error 1: nicht initialisiert,
+; @error 2: unbekannter Modus.
 Func _SliderSystem_SetMode($sMode)
+    If Not $__SliderSystem_bInitialized Then Return SetError(1, 0, False)
+
+    ; Ein unbekannter Modus wird zurueckgewiesen, bevor er etwas aendert.
+    Local $bKnown = ($sMode = $SLIDER_MODE_STANDARD Or $sMode = $SLIDER_MODE_CLASSIC Or _
+            $sMode = $SLIDER_MODE_DIRECT Or $sMode = $SLIDER_MODE_CONTINUOUS)
+    If Not $bKnown Then Return SetError(2, 0, False)
+
     $g_bClassicSliderMode = False
     $g_bDirectSlideMode = False
     $g_bContinuousSlideMode = False
@@ -89,12 +147,11 @@ Func _SliderSystem_SetMode($sMode)
             $g_bContinuousSlideMode = True
         Case $SLIDER_MODE_STANDARD
             ; alle Flags aus = Standard
-        Case Else
-            _LogWarning("SliderSystem: unbekannter Modus '" & $sMode & "'")
-            Return False
     EndSwitch
 
-    Return True
+    _LogInfo("Slider-Modus gesetzt: " & $sMode)
+
+    Return SetError(0, 0, True)
 EndFunc
 
 ; Liest den aktiven Modus aus den Modus-Flags.
@@ -105,74 +162,140 @@ Func _SliderSystem_GetMode()
     Return $SLIDER_MODE_STANDARD
 EndFunc
 
-; Auto-Slide ein-/ausschalten; reagiert erst, wenn der Host
+; Auto-Slide ein-/ausschalten. Reagiert erst, wenn der Host
 ; _CheckAutoSlide($hGUI) regelmaessig aufruft.
 Func _SliderSystem_EnableAutoSlideIn($bEnable = True, $iDelay = 250)
+    If Not $__SliderSystem_bInitialized Then Return SetError(1, 0, False)
+
+    _SetAutoSlideMode($bEnable, $iDelay + 500, $iDelay)  ; DelayOut = $iDelay + 500 ms, DelayIn = $iDelay
+    $__SliderSystem_bAutoSlideIn = $bEnable
+
     If $bEnable Then
-        Return _SetAutoSlideMode(True, 500, $iDelay)
+        _LogInfo("Auto-Slide aktiviert (DelayOut=" & ($iDelay + 500) & "ms, DelayIn=" & $iDelay & "ms)")
+    Else
+        _LogInfo("Auto-Slide deaktiviert")
     EndIf
-    Return _SetAutoSlideMode(False)
+
+    Return SetError(0, 0, True)
 EndFunc
 
-; Visualizer ein-/ausschalten. Das erste Einschalten initialisiert
-; das Visualizer-Fenster, das Abschalten schliesst es.
+; Visualizer ein-/ausschalten. Das erste Einschalten initialisiert das
+; Visualizer-Fenster, das Abschalten schliesst es.
 Func _SliderSystem_EnableVisualizer($bEnable = True)
+    If Not $__SliderSystem_bInitialized Then Return SetError(1, 0, False)
+
     If $bEnable Then
-        If IsHWnd($g_hVisualizerGUI) Then Return True
-        Return _InitVisualization()
+        If _InitVisualization() Then
+            $__SliderSystem_bVisualizerEnabled = True
+            _LogInfo("Visualizer aktiviert")
+            Return SetError(0, 0, True)
+        Else
+            Return SetError(2, 0, False)
+        EndIf
+    Else
+        _CloseVisualization()
+        $__SliderSystem_bVisualizerEnabled = False
+        _LogInfo("Visualizer deaktiviert")
+        Return SetError(0, 0, True)
     EndIf
-    _CloseVisualization()
-    Return True
-EndFunc
-
-; Oeffnet die Konfigurationsdatei - derselbe Weg wie im Tray-Menue
-; der Hauptanwendung.
-Func _SliderSystem_ShowConfig()
-    ShellExecute($g_sConfigFile)
-    Return @error = 0
-EndFunc
-
-; Aktualisiert die Visualizer-Ansicht manuell.
-Func _SliderSystem_UpdateVisualizer()
-    Return _UpdateVisualization()
 EndFunc
 
 ; ==========================================
-; Slide-Aktionen: dispatch auf den aktiven Modus.
-; Jeder Zweig ruft eine der real existierenden Modus-Funktionen aus
-; GUIControl.au3; ohne gesetztes Modus-Flag gilt Standard.
+; Slide-Aktionen: jede Richtung dispatched auf den aktiven Modus und ruft
+; die Modus-Funktionen aus GUIControl.au3. Ohne Modus-Flag gilt Standard.
+; Erfolg meldet @error 0: die Modus-Funktionen hinterlassen ihren eigenen
+; Stand von @error, der den Aufrufer nichts angeht.
 ; ==========================================
 Func _SliderSystem_SlideLeft()
-    If $g_bClassicSliderMode Then Return _ClassicSlideLeft()
-    If $g_bDirectSlideMode Then Return _DirectSlideLeft()
-    If $g_bContinuousSlideMode Then Return _ContinuousSlideLeft()
-    Return _StandardSlideLeft()
+    If Not $__SliderSystem_bInitialized Then Return SetError(1, 0, False)
+    If $g_bIsAnimating Then Return SetError($ERR_ANIMATION_ACTIVE, 0, False)
+
+    If $g_bClassicSliderMode Then
+        _ClassicSlideLeft()
+    ElseIf $g_bDirectSlideMode Then
+        _DirectSlideLeft()
+    ElseIf $g_bContinuousSlideMode Then
+        _ContinuousSlideLeft()
+    Else
+        _StandardSlideLeft()
+    EndIf
+
+    _SliderSystem_UpdateVisualizer()
+    Return SetError(0, 0, True)
 EndFunc
 
 Func _SliderSystem_SlideRight()
-    If $g_bClassicSliderMode Then Return _ClassicSlideRight()
-    If $g_bDirectSlideMode Then Return _DirectSlideRight()
-    If $g_bContinuousSlideMode Then Return _ContinuousSlideRight()
-    Return _StandardSlideRight()
+    If Not $__SliderSystem_bInitialized Then Return SetError(1, 0, False)
+    If $g_bIsAnimating Then Return SetError($ERR_ANIMATION_ACTIVE, 0, False)
+
+    If $g_bClassicSliderMode Then
+        _ClassicSlideRight()
+    ElseIf $g_bDirectSlideMode Then
+        _DirectSlideRight()
+    ElseIf $g_bContinuousSlideMode Then
+        _ContinuousSlideRight()
+    Else
+        _StandardSlideRight()
+    EndIf
+
+    _SliderSystem_UpdateVisualizer()
+    Return SetError(0, 0, True)
 EndFunc
 
 Func _SliderSystem_SlideUp()
-    If $g_bClassicSliderMode Then Return _ClassicSlideUp()
-    If $g_bDirectSlideMode Then Return _DirectSlideUp()
-    If $g_bContinuousSlideMode Then Return _ContinuousSlideUp()
-    Return _StandardSlideUp()
+    If Not $__SliderSystem_bInitialized Then Return SetError(1, 0, False)
+    If $g_bIsAnimating Then Return SetError($ERR_ANIMATION_ACTIVE, 0, False)
+
+    If $g_bClassicSliderMode Then
+        _ClassicSlideUp()
+    ElseIf $g_bDirectSlideMode Then
+        _DirectSlideUp()
+    ElseIf $g_bContinuousSlideMode Then
+        _ContinuousSlideUp()
+    Else
+        _StandardSlideUp()
+    EndIf
+
+    _SliderSystem_UpdateVisualizer()
+    Return SetError(0, 0, True)
 EndFunc
 
 Func _SliderSystem_SlideDown()
-    If $g_bClassicSliderMode Then Return _ClassicSlideDown()
-    If $g_bDirectSlideMode Then Return _DirectSlideDown()
-    If $g_bContinuousSlideMode Then Return _ContinuousSlideDown()
-    Return _StandardSlideDown()
+    If Not $__SliderSystem_bInitialized Then Return SetError(1, 0, False)
+    If $g_bIsAnimating Then Return SetError($ERR_ANIMATION_ACTIVE, 0, False)
+
+    If $g_bClassicSliderMode Then
+        _ClassicSlideDown()
+    ElseIf $g_bDirectSlideMode Then
+        _DirectSlideDown()
+    ElseIf $g_bContinuousSlideMode Then
+        _ContinuousSlideDown()
+    Else
+        _StandardSlideDown()
+    EndIf
+
+    _SliderSystem_UpdateVisualizer()
+    Return SetError(0, 0, True)
+EndFunc
+
+; Faehrt ein ausgefahrenes Fenster wieder ein - zurueck zur Position vor dem
+; Ausfahren, solange es dort noch steht. @error 1: nicht initialisiert,
+; @error 2: das Fenster ist nicht ausgefahren, $ERR_ANIMATION_ACTIVE: eine
+; Animation laeuft noch.
+Func _SliderSystem_SlideIn()
+    If Not $__SliderSystem_bInitialized Then Return SetError(1, 0, False)
+    If Not $g_bWindowIsOut Then Return SetError(2, 0, False)
+
+    Local $bResult = _SlideWindow($__SliderSystem_hTargetGUI, $g_iCurrentScreenNumber, _GetParkedSide(), $ANIM_IN)
+    ; the visualizer update below would overwrite @error of the slide
+    Local $iError = @error
+
+    _SliderSystem_UpdateVisualizer()
+    Return SetError($iError, 0, $bResult)
 EndFunc
 
 ; ==========================================
-; Statusabfragen: spiegeln die Globalen, mit denen auch die
-; Hauptanwendung und die Tests ihren Zustand melden.
+; Statusabfragen und Anzeige
 ; ==========================================
 Func _SliderSystem_GetCurrentMonitor()
     Return $g_iCurrentScreenNumber
@@ -186,8 +309,82 @@ Func _SliderSystem_GetSlidePosition()
     Return $g_sWindowIsAt
 EndFunc
 
-; Erzwingt eine Monitor-Neuerkennung und Ordnet das aktive Fenster
-; dem neuen Layout zu.
+; Aktualisiert die Visualizer-Ansicht; False, wenn der Visualizer aus ist.
+Func _SliderSystem_UpdateVisualizer()
+    If Not $__SliderSystem_bVisualizerEnabled Then Return False
+
+    _UpdateVisualization()
+    Return True
+EndFunc
+
+; Zeigt eine Konfigurations-GUI mit Status, Monitor-Setup und Visualizer-Schalter.
+; Laeuft im Message-Modus, auch wenn der Host im OnEvent-Modus arbeitet.
+Func _SliderSystem_ShowConfig()
+    If Not $__SliderSystem_bInitialized Then Return SetError(1, 0, False)
+
+    Local $hConfigGUI = GUICreate("Slider System Konfiguration", 450, 350, -1, -1, -1, $WS_EX_TOOLWINDOW)
+    GUISetBkColor(0xF0F0F0, $hConfigGUI)
+
+    ; Titel
+    Local $lblTitle = GUICtrlCreateLabel("Slider System Konfiguration", 10, 10, 430, 25, 1)
+    GUICtrlSetFont($lblTitle, 12, 800)
+
+    ; Aktuelle Informationen
+    GUICtrlCreateGroup("Aktuelle Informationen", 10, 50, 430, 100)
+    GUICtrlCreateLabel("Monitor: " & _SliderSystem_GetCurrentMonitor(), 20, 75, 200, 20)
+    GUICtrlCreateLabel("Status: " & (_SliderSystem_IsSlideOut() ? "OUT" : "IN"), 20, 95, 200, 20)
+    GUICtrlCreateLabel("Position: " & _SliderSystem_GetSlidePosition(), 20, 115, 200, 20)
+    GUICtrlCreateLabel("Modus: " & _SliderSystem_GetMode(), 20, 135, 200, 20)
+
+    ; Monitor-Informationen: die Geometrie, mit der der Slider gerade arbeitet.
+    ; Eine Neuerkennung an dieser Stelle wuerde die Monitor-Nummern verschieben.
+    Local $aMonitors = $g_aMonitors
+    If Not _IsUsableMonitorArray($aMonitors) Then $aMonitors = _GetMonitorsFallback()
+    GUICtrlCreateGroup("Monitor-Setup", 10, 160, 430, 100)
+    Local $sMonitorInfo = "Erkannte Monitore: " & $aMonitors[0][0] & @CRLF
+    For $i = 1 To $aMonitors[0][0]
+        $sMonitorInfo &= "Monitor " & $i & ": " & $aMonitors[$i][0] & "x" & $aMonitors[$i][1] & " @ " & $aMonitors[$i][2] & "," & $aMonitors[$i][3] & @CRLF
+    Next
+    GUICtrlCreateEdit($sMonitorInfo, 20, 185, 410, 70, BitOR(0x0004, 0x0800))  ; ES_MULTILINE | ES_READONLY
+
+    ; Funktionen
+    GUICtrlCreateGroup("Funktionen", 10, 270, 430, 50)
+    Local $btnVisualizer = GUICtrlCreateButton("Visualizer Ein/Aus", 20, 290, 120, 25)
+    Local $btnClose = GUICtrlCreateButton("Schliessen", 350, 290, 80, 25)
+
+    GUISetState(@SW_SHOW, $hConfigGUI)
+
+    ; Event-Loop fuer Config-GUI (funktioniert auch im OnEvent Mode)
+    Local $iOldMode = Opt("GUIOnEventMode", 0)  ; Temporaer auf Message Mode
+
+    While 1
+        Local $msg = GUIGetMsg()
+
+        Switch $msg
+            Case $GUI_EVENT_CLOSE, $btnClose
+                ExitLoop
+
+            Case $btnVisualizer
+                ; EnableVisualizer() setzt das Flag selbst - auch wenn das
+                ; Oeffnen scheitert, bleibt es dann beim Zustand des Fensters.
+                _SliderSystem_EnableVisualizer(Not $__SliderSystem_bVisualizerEnabled)
+        EndSwitch
+
+        Sleep(20)
+    WEnd
+
+    Opt("GUIOnEventMode", $iOldMode)  ; Zurueck zum vorherigen Mode
+
+    GUIDelete($hConfigGUI)
+    Return SetError(0, 0, True)
+EndFunc
+
+; Prueft, ob sich das Monitor-Layout geaendert hat, und haelt den internen
+; Zustand bei Bedarf aktuell. Der Host sollte das regelmaessig aufrufen
+; (z. B. einmal pro Sekunde) oder _RegisterMonitorChangeHandler() verwenden.
+; True: Layout hat sich geaendert und wurde uebernommen, False: unveraendert.
 Func _SliderSystem_RefreshMonitors()
-    Return _RefreshMonitorLayout()
+    If Not $__SliderSystem_bInitialized Then Return SetError(1, 0, False)
+
+    Return _CheckMonitorLayoutChange()
 EndFunc

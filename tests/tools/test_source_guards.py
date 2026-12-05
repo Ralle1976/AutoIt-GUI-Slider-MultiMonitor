@@ -322,23 +322,25 @@ class AnalyzerRuleTests(unittest.TestCase):
         self.assertIn("DPI005", [f.code for f in findings])
 
     def test_dpi_rule_flags_a_library_that_forces_the_awareness(self):
-        mapping = self._by_rel(**{
-            "src__modules__DpiAwareness.au3":
-                'Func _InitDpiAwareness()\n'
-                '    DllCall("user32.dll", "bool", "SetProcessDpiAwarenessContext", "ptr", $h)\n'
-                'EndFunc\n',
-            "src__main.au3":
-                'Func _Main()\n'
-                '    _InitDpiAwareness()\n'
-                '    Local $a = _GetMonitors()\n'
-                'EndFunc\n',
-            "SliderSystem.au3":
-                'Func _SliderSystem_Init($h)\n'
-                '    _InitDpiAwareness()\n'
-                'EndFunc\n',
-        })
-        findings = check_dpi_awareness([], mapping)
-        self.assertIn("DPI006", [f.code for f in findings])
+        forcing = ('Func _SliderSystem_Init($h)\n'
+                   '    _InitDpiAwareness()\n'
+                   'EndFunc\n')
+        for rel in ("SliderSystem.au3", "src__modules__SliderSystem.au3"):
+            with self.subTest(library=rel):
+                mapping = self._by_rel(**{
+                    "src__modules__DpiAwareness.au3":
+                        'Func _InitDpiAwareness()\n'
+                        '    DllCall("user32.dll", "bool", "SetProcessDpiAwarenessContext", "ptr", $h)\n'
+                        'EndFunc\n',
+                    "src__main.au3":
+                        'Func _Main()\n'
+                        '    _InitDpiAwareness()\n'
+                        '    Local $a = _GetMonitors()\n'
+                        'EndFunc\n',
+                    rel: forcing,
+                })
+                findings = check_dpi_awareness([], mapping)
+                self.assertIn("DPI006", [f.code for f in findings])
 
     def test_dpi_rule_flags_a_conversion_before_the_count(self):
         mapping = self._by_rel(**{
