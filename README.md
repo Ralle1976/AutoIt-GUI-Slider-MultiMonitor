@@ -117,6 +117,7 @@ _SliderSystem_SetMode($SLIDER_MODE_STANDARD)
 - `_SliderSystem_EnableAutoSlideIn([$bEnable = True[, $iDelay = 250]])` - Auto-Slide aktivieren; reagiert erst, wenn `_CheckAutoSlide($hGUI)` regelmäßig aufgerufen wird (z. B. per `AdlibRegister`)
 - `_SliderSystem_EnableVisualizer([$bEnable = True])` - Windows 11 Visualizer ein-/ausschalten
 - `_SliderSystem_ShowConfig()` - Konfigurationsfenster anzeigen
+- `_SliderSystem_UpdateVisualizer()` - Visualizer-Ansicht manuell aktualisieren
 
 ### Slide-Funktionen
 - `_SliderSystem_SlideLeft()` - Slide nach links
