@@ -1,4 +1,4 @@
-#include-once
+﻿#include-once
 #include "..\includes\GlobalVars.au3"
 #include "..\includes\Constants.au3"
 #include "SliderLogic.au3"
@@ -15,9 +15,8 @@
 ; ==========================================
 
 #Region Auto-Slide Variables
-Global $g_bAutoSlideActive = False               ; Auto-slide mode aktiv
-Global $g_iAutoSlideDelayOut = 500               ; Verzögerung vor Slide-Out (ms)
-Global $g_iAutoSlideDelayIn = 200                ; Verzögerung vor Slide-In (ms)
+; $g_bAutoSlideActive, $g_iAutoSlideDelayOut, $g_iAutoSlideDelayIn und
+; $g_iVisibleEdgePixels sind zentral in GlobalVars.au3 deklariert.
 Global $g_bAutoSlideJustSlideIn = False          ; Verhindert sofortiges Ausfahren nach Einfahren
 Global $g_iAutoSlideInTime = 0                    ; Zeitpunkt des letzten Slide-In
 Global $g_bAutoSlideDesiredOut = False           ; Gewünschter Zustand: sollte GUI ausgefahren sein?
@@ -27,7 +26,6 @@ Global $g_sAutoSlideDirection = ""               ; Aktuelle Auto-Slide Richtung
 Global $g_bAutoSlideMouseOver = False            ; Maus über visible edge
 Global $g_bAutoSlidePending = False              ; Auto-slide operation anstehend
 Global $g_sAutoSlidePendingAction = ""           ; "IN" oder "OUT"
-Global $g_iVisibleEdgePixels = 8                 ; Breite des sichtbaren Randes in Pixel
 Global $g_bAutoSlideInitialized = False          ; Auto-slide system initialisiert
 #EndRegion Auto-Slide Variables
 

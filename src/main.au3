@@ -1,4 +1,4 @@
-#cs ----------------------------------------------------------------------------
+﻿#cs ----------------------------------------------------------------------------
  AutoIt Version: 3.3.16.1
  Author:         Multi-Monitor Slider Project
 
@@ -160,7 +160,7 @@ Func _InitializeSystem()
 
     ; Erkenne Monitore ZUERST
     Local $aMonitors = _GetMonitors()
-    If @error Or $aMonitors[0][0] = 0 Then
+    If Not _IsUsableMonitorArray($aMonitors) Then
         _LogError("Keine Monitore erkannt!")
         MsgBox(16, "Fehler", "Keine Monitore erkannt!")
         Return False
@@ -261,7 +261,7 @@ EndFunc
 
 Func _TrayAbout()
     Local $sMsg = "GUI-Slider Multi-Monitor" & @CRLF & @CRLF
-    $sMsg &= "Version: 1.0.0" & @CRLF
+    $sMsg &= "Version: 2.0.0" & @CRLF
     $sMsg &= "Entwickelt für Multi-Monitor-Setups" & @CRLF & @CRLF
     $sMsg &= "Erkannte Monitore: " & $g_aMonitors[0][0] & @CRLF
     $sMsg &= "Aktueller Monitor: " & $g_iCurrentScreenNumber & @CRLF & @CRLF
