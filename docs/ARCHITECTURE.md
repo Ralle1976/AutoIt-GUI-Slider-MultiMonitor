@@ -19,10 +19,55 @@ Das GUI-Slider-MultiMonitor System basiert auf einer modularen Architektur mit k
 #### SliderLogic.au3
 - **Zweck**: Implementierung der Slider-Animation und -Logik
 - **Hauptfunktionen**:
-  - `_SlideWindow()`: Haupt-Slider-Funktion
+  - `_SlideWindow()`: Haupt-Slider-Funktion - fährt in einem Lauf mit
+    `$g_iSlideSteps` Schritten zum Park- oder Einfahr-Ziel und setzt `@error`
+    auf jedem Ausstieg (0 im Erfolgsfall)
   - `_DetermineSlideDirection()`: Automatische Richtungsbestimmung
   - `_MoveToNextMonitor()`: Monitor-Wechsel
   - `_CenterOnMonitor()`: GUI zentrieren
+  - `_ToggleSlide()`: Umschalten ein/aus; fährt von der Seite ein, an der das
+    Fenster geparkt ist
+  - `_IsWindowOutOfBounds()`: verloren-Prüfung, park-bewusst (siehe unten)
+  - `_RecoverLostWindow()`: holt ein verlorenes Fenster zurück - auf Wunsch
+    (Hotkey, Tray) auch ein geparktes
+
+#### SlideGeometry.au3
+- **Zweck**: Reine Koordinaten-Mathematik des Parkens und Einfahrens, ohne
+  Win32-Aufrufe. Das Referenzmodell in `tests/tools/geometry_model.py` ist
+  die Spezifikation; `tests/test_slide_geometry.au3` prüft dieselben Fälle
+  mit eingespeisten Monitor-Layouts.
+- **Hauptfunktionen**:
+  - `_GetParkPosition()`: Parkziel an einer Kante - `$g_iVisibleEdgePixels`
+    bleiben auf dem Monitor
+  - `_ParkWindow()`: Parkzustand beim Ausfahren. Die Position vor dem
+    Ausfahren wird gemerkt, solange das Fenster eingefahren ist; das Parkziel
+    wird immer gespeichert
+  - `_GetSlideInPosition()`: Einfahr-Ziel. Steht das Fenster noch auf dem
+    gespeicherten Parkziel und ist die gemerkte Position erreichbar, kehrt es
+    dorthin zurück - sonst 50 px innerhalb der Kante
+  - `_GetVisibleExtent()`: sichtbare Länge eines Fensters über alle Monitore
+    hinweg (Vereinigung, je Achse)
+  - `_IsRectOutOfBounds()`: verloren-Regel unabhängig vom Parkzustand -
+    mindestens `$MIN_VISIBLE_PIXELS` (100 px) je Achse sichtbar
+
+#### SliderSystem.au3 (Fassade)
+- **Zweck**: Die einzige Implementierung der öffentlichen
+  `_SliderSystem_*`-API. Die Datei `SliderSystem.au3` im Wurzelverzeichnis
+  bindet nur sie ein.
+- **Hauptfunktionen**:
+  - `_SliderSystem_Init($hGUI)`: übernimmt das Fenster des Host, öffnet das
+    Log, wenn noch keines offen ist, prüft die DPI-Awareness (Warnung bei
+    einem DPI-unaware Host) und erkennt die Monitore. Sie lädt keine
+    Konfiguration und meldet keinen Layout-Handler an
+  - `_SliderSystem_SlideLeft/Right/Up/Down()`: werten den aktiven Modus aus
+    und rufen die Modus-Funktionen aus `GUIControl.au3`. Anfragen vor der
+    Initialisierung (`@error` 1) oder während einer Animation
+    (`$ERR_ANIMATION_ACTIVE`) werden verworfen
+  - `_SliderSystem_SlideIn()`: fährt ein geparktes Fenster ein
+  - `_SliderSystem_Cleanup()`: gibt die Subsysteme frei, die die Fassade
+    gestartet hat; das Host-Fenster bleibt
+- **Guard**: `API001` bis `API007` erzwingen genau eine Implementierung und
+  den Abgleich mit der README in beide Richtungen
 
 #### AutoSlideMode.au3
 - **Zweck**: Automatisches Ein-/Ausfahren abhängig von der Mausposition
@@ -129,7 +174,30 @@ GUI-Bewegung
 Monitor-Layout-Änderung (WM_DISPLAYCHANGE oder Abgleich)
        ↓
 Neuerkennung → aktiver Monitor neu zugeordnet → Visualizer aktualisiert
+       ↓
+verloren-Prüfung: minimierte Fenster werden übersprungen,
+geparkte Fenster bleiben, solange ihr sichtbarer Rand auf einem Monitor liegt
 ```
+
+### 3b. Park-Lebenszyklus
+
+```
+Ausfahren  (_ParkWindow)        Position merken (nur wenn eingefahren),
+                                  Parkziel speichern
+       ↓
+geparkt                          Kein Automatismus holt das Fenster ein:
+                                  Hauptschleife, Layout-Wechsel und Auto-Slide
+                                  lassen es liegen
+       ↓
+Einfahren (_GetSlideInPosition)  noch auf dem Parkziel? → gemerkte Position
+                                  sonst                → 50 px innerhalb der Kante
+```
+
+Ein geparktes Fenster zeigt nur `$g_iVisibleEdgePixels` (Standard 8 px).
+Verloren ist es erst, wenn sein sichtbarer Rand keinen Monitor mehr
+berührt - etwa wenn der Monitor abgezogen wird, an dem es hängt. Ein nicht
+geparktes Fenster gilt ab weniger als 100 sichtbaren Pixeln auf einer Achse
+als verloren.
 
 ### 4. Animation-System
 

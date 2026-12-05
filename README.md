@@ -14,6 +14,7 @@ Ein professionelles AutoIt-Tool für intelligente GUI-Navigation zwischen mehrer
 - **Perfekte Navigation**: Direkte Pfade mit Ease-In-Out Animation
 - **Hot-Plug**: Monitor an- oder abgesteckt, umsortiert oder in der Auflösung geändert – das Layout wird erkannt und der aktive Monitor neu zugeordnet
 - **DPI-fest**: Per-Monitor-DPI-Awareness, damit Slide-Ziel und sichtbarer Rand auch bei gemischter Skalierung treffen
+- **Parken bleibt Parken**: Ein ausgefahrenes Fenster bleibt liegen, bis es wieder eingefahren wird – und kehrt dann an die Position vor dem Ausfahren zurück
 - **Umfangreiches Logging**: Debug-Informationen für Troubleshooting
 
 ## 📦 Installation
@@ -25,11 +26,12 @@ Ein professionelles AutoIt-Tool für intelligente GUI-Navigation zwischen mehrer
    ```
    Alternativ können Sie das eigenständige Hauptprogramm direkt über [src/main.au3](src/main.au3) starten.
 
-   Die Wrapper-UDF lädt alle Module aus `src/` und stellt die öffentliche
-   `_SliderSystem_*`-API bereit. Ein direkter Include einzelner Module ist
-   möglich, erfordert aber `src/includes/GlobalVars.au3`,
-   `src/includes/Constants.au3` und die benötigten Module in korrekter
-   Reihenfolge.
+   Die Datei am Repository-Root ist nur der Include-Pfad: sie bindet
+   `src/modules/SliderSystem.au3` ein, die einzige Implementierung der
+   `_SliderSystem_*`-API (dieselbe, mit der auch das Hauptprogramm arbeitet).
+   Ein direkter Include einzelner Module ist möglich, erfordert aber
+   `src/includes/GlobalVars.au3`, `src/includes/Constants.au3` und die
+   benötigten Module in korrekter Reihenfolge.
 
 ## ⚡ Schnellstart
 
@@ -109,21 +111,27 @@ _SliderSystem_SetMode($SLIDER_MODE_STANDARD)
 ## 📋 Funktionsreferenz
 
 ### Initialisierung
-- `_SliderSystem_Init($hGUI)` - Initialisiert das System für ein GUI
-- `_SliderSystem_Cleanup()` - Bereinigt das System
+- `_SliderSystem_Init($hGUI)` - Initialisiert das System für ein Host-GUI: Logging, DPI-Prüfung, Monitor-Erkennung und Startzustand; ist noch kein Log offen, wird `logs\gui-slider.log` neben dem Skript angelegt. `@error` 1 (kein Fensterhandle), 2 (Logging) oder 3 (keine Monitore). Lädt keine Konfiguration und meldet keinen Wechsel-Handler an – beides liegt beim Host
+- `_SliderSystem_Cleanup()` - Räumt die Subsysteme ab, die die UDF gestartet hat (Auto-Slide, Visualizer, eigenes Logging); das Host-GUI bleibt unberührt
 
 ### Konfiguration
-- `_SliderSystem_SetMode($sMode)` - Setzt den Slider-Modus (`$SLIDER_MODE_STANDARD`, `$SLIDER_MODE_CLASSIC`, `$SLIDER_MODE_DIRECT`, `$SLIDER_MODE_CONTINUOUS`)
+- `_SliderSystem_SetMode($sMode)` - Setzt den Slider-Modus (`$SLIDER_MODE_STANDARD`, `$SLIDER_MODE_CLASSIC`, `$SLIDER_MODE_DIRECT`, `$SLIDER_MODE_CONTINUOUS`). Ein unbekannter Name wird mit `@error` 2 zurückgewiesen und ändert nichts
 - `_SliderSystem_EnableAutoSlideIn([$bEnable = True[, $iDelay = 250]])` - Auto-Slide aktivieren; reagiert erst, wenn `_CheckAutoSlide($hGUI)` regelmäßig aufgerufen wird (z. B. per `AdlibRegister`)
-- `_SliderSystem_EnableVisualizer([$bEnable = True])` - Windows 11 Visualizer ein-/ausschalten
-- `_SliderSystem_ShowConfig()` - Konfigurationsdatei öffnen (derselbe Weg wie im Tray-Menü)
-- `_SliderSystem_UpdateVisualizer()` - Visualizer-Ansicht manuell aktualisieren
+- `_SliderSystem_EnableVisualizer([$bEnable = True])` - Windows 11 Visualizer ein-/ausschalten; `@error` 2, wenn sich das Visualizer-Fenster nicht öffnen lässt
+- `_SliderSystem_ShowConfig()` - Öffnet den Konfigurationsdialog (Status, Monitor-Setup, Visualizer-Schalter) mit eigener Message-Loop; kehrt zurück, sobald der Dialog geschlossen wird
+- `_SliderSystem_UpdateVisualizer()` - Visualizer-Ansicht manuell aktualisieren; `False`, wenn der Visualizer aus ist
 
 ### Slide-Funktionen
 - `_SliderSystem_SlideLeft()` - Slide nach links
 - `_SliderSystem_SlideRight()` - Slide nach rechts
 - `_SliderSystem_SlideUp()` - Slide nach oben
 - `_SliderSystem_SlideDown()` - Slide nach unten
+- `_SliderSystem_SlideIn()` - Fährt ein ausgefahrenes Fenster an die Position vor dem Ausfahren zurück. `@error` 2, wenn das Fenster nicht ausgefahren ist; scheitert die Fahrt selbst, meldet sie ihren Code (`$ERR_INVALID_MONITOR`, `$ERR_SLIDE_FAILED`)
+
+Die vier Richtungen werten den aktiven Modus aus und liefern `True`, sobald die
+Bewegung ausgeführt ist. `@error` 1 meldet ein nicht initialisiertes System,
+`$ERR_ANIMATION_ACTIVE` eine noch laufende Animation – die Anfrage wird dann
+verworfen und ändert nichts. Im Erfolgsfall ist `@error` 0.
 
 ### Info-Funktionen
 - `_SliderSystem_GetCurrentMonitor()` - Aktuelle Monitor-Nummer
@@ -203,7 +211,9 @@ geändert, erkennt das System die Änderung über `WM_DISPLAYCHANGE` und
 zusätzlich über einen Abgleich der Layout-Signatur in der Hauptschleife.
 Der aktive Monitor wird am identischen Rechteck wiedererkannt, sonst über
 die Fensterposition, sonst über den primären Monitor. Liegt das Fenster
-danach ausserhalb des sichtbaren Bereichs, wird es zurückgeholt.
+danach ausserhalb des sichtbaren Bereichs, wird es zurückgeholt – ein
+ausgefahrenes Fenster bleibt aber liegen, solange sein sichtbarer Rand noch
+auf einem Monitor liegt.
 
 Für eigene Host-Anwendungen:
 
@@ -211,6 +221,31 @@ Für eigene Host-Anwendungen:
 ; einmal pro Sekunde aufrufen
 _SliderSystem_RefreshMonitors()
 ```
+
+### Parken bleibt Parken
+
+Ein ausgefahrenes Fenster ("geparkt") ragt bis auf einen schmalen sichtbaren
+Rand aus dem Bild. Dieser Zustand bleibt bestehen, bis er ausdrücklich
+beendet wird:
+
+- **Einfahren kehrt zurück**: `_SliderSystem_SlideIn()` bringt das Fenster
+  an die Position vor dem Ausfahren – auch wenn es zwischenzeitlich an einer
+  anderen Kante noch einmal geparkt wurde oder an einer Monitor-Naht der
+  "aktuelle Monitor" gewechselt ist.
+- **Minimiert ist nicht verloren**: Ein minimiertes Fenster meldet die
+  Position -32000/-32000; die verloren-Prüfung überspringt es.
+- **Verschoben während des Parkens**: Steht das Fenster nicht mehr auf dem
+  Parkziel, fährt es 50 px innerhalb der Kante ein.
+- **Kein automatisches Einholen**: Die Wiederherstellung der Hauptschleife
+  und die nach einem Monitor-Wechsel lassen ein geparktes Fenster liegen.
+  Erst wenn der sichtbare Rand keinen Monitor mehr berührt (Monitor
+  abgezogen), gilt es als verloren und wird zentriert.
+- **Auf Wunsch zurückholen**: Hotkey bzw. Tray-Eintrag "GUI wiederherstellen"
+  (im Hauptprogramm Alt+Ende) holt das Fenster auch im geparkten Zustand
+  zurück und zentriert es.
+
+Ein Host, der die UDF einbindet, holt ein geparktes Fenster mit
+`_SliderSystem_SlideIn()` zurück.
 
 ## 🎨 Windows 11 Style Visualizer
 
@@ -224,7 +259,7 @@ _SliderSystem_RefreshMonitors()
 
 ```
 AutoIt-GUI-Slider-MultiMonitor/
-├── SliderSystem.au3                    # Öffentliche Wrapper-UDF (_SliderSystem_*)
+├── SliderSystem.au3                    # Include-Pfad der UDF (verweist auf src/modules/SliderSystem.au3)
 ├── examples/
 │   └── simple-example-onevent.au3      # Vollständiges OnEvent-Beispiel
 ├── scripts/
@@ -244,39 +279,51 @@ AutoIt-GUI-Slider-MultiMonitor/
 │   │   ├── GUIControl.au3              # Haupt-GUI, Events, Hotkeys, Slider-Modi
 │   │   ├── Logging.au3                 # Logging-System mit Rotation
 │   │   ├── MonitorDetection.au3        # Monitor-Erkennung, DEVMODE, Geometrie
+│   │   ├── SlideGeometry.au3           # Parkziel, Einfahr-Position, verloren-Regel (reine Koordinaten)
 │   │   ├── SliderLogic.au3             # Kern-Sliding-Logik und Animation
-│   │   ├── SliderSystem.au3            # _SliderSystem_*-Einbinde-API (diese Referenz)
+│   │   ├── SliderSystem.au3            # Die _SliderSystem_*-API (einzige Implementierung)
 │   │   ├── Visualization.au3           # Visualizer-Steuerung (Init/Update/Close)
 │   │   ├── VisualizationLayout.au3     # Visualizer-Geometrie, DPI, Hit-Test
 │   │   └── VisualizationDraw.au3       # GDI+-Zeichenroutinen
 │   └── config/
 │       └── settings.ini.example        # Beispiel-Konfiguration
-├── examples/
-│   └── simple-example-onevent.au3      # Vollständiges Beispiel (OnEvent-Modus)
 ├── docs/
-│   ├── PROJECT_STATUS_FINAL.md         # Finaler Projektstatus
 │   ├── ARCHITECTURE.md                 # Architektur-Dokumentation
+│   ├── SPEC_WALL.md                    # Meilenstein-Spezifikation und EGM-Audit
+│   ├── ACCEPTANCE_TESTS.md             # Abnahmetests für die manuelle Prüfung
+│   ├── PROJECT_STATUS_FINAL.md         # Finaler Projektstatus
 │   ├── Ansicht1.jpg                    # Screenshot
 │   └── weitere Dokumentationen...
 └── tests/
+    ├── assert.au3                      # Test-Harness der AutoIt-Testskripte
     ├── run_checks.py                   # Führt alle Offline-Checks aus
-    ├── tools/
-    │   ├── au3_parser.py               # AutoIt-Parser (Includes, Funktionen)
-    │   ├── au3_rules.py                # Regeln des statischen Analyzers
-    │   ├── au3_static_analyzer.py      # CLI des statischen Analyzers
-    │   ├── geometry_model.py           # Referenzmodell der Koordinaten-Mathematik
-    │   ├── test_geometry.py            # DEVMODE-/Slide-Geometrie-Tests
-    │   ├── test_geometry_model.py      # Tests des Referenzmodells
-    │   └── test_source_guards.py       # Source-Guards + Analyzer-Selbsttests
     ├── debug_monitors.au3              # Monitor-Debug-Tool
     ├── test_auto_slide.au3             # Auto-Slide-Test (öffnet Test-GUI)
     ├── test_monitor_debug.au3          # Monitor-Details (öffnet Dialoge)
-    └── test_monitor_detection.au3      # Monitor-Tests
+    ├── test_monitor_detection.au3      # Monitor-Tests
+    ├── test_slide_geometry.au3         # Park-/Einfahr-Geometrie mit eingespeisten Monitor-Layouts
+    ├── test_slide_lifecycle.au3        # Parken und Einfahren mit einem echten Fenster
+    ├── test_slider_facade.au3          # Die öffentliche _SliderSystem_*-API
+    └── tools/
+        ├── au3_parser.py               # AutoIt-Parser (Includes, Funktionen)
+        ├── au3_rules.py                # Regeln des statischen Analyzers
+        ├── au3_symbol_rules.py         # Symbol- und Deklarationsregeln
+        ├── au3_source_guards.py        # Regression-Guards (Monitor-Index, DPI, sichtbarer Rand)
+        ├── au3_slide_rules.py          # Guards für Parken/Einfahren und die öffentliche API
+        ├── au3_static_analyzer.py      # CLI des statischen Analyzers
+        ├── display_env_model.py        # Referenzmodell von DPI-Awareness und Layout-Wechseln
+        ├── geometry_model.py           # Referenzmodell der Koordinaten-Mathematik
+        ├── test_display_env.py         # Tests des DPI-Referenzmodells
+        ├── test_geometry.py            # DEVMODE-/Slide-Geometrie-Tests
+        ├── test_geometry_model.py      # Tests des Referenzmodells
+        ├── test_slide_lifecycle.py     # Parken/Einfahren im Referenzmodell
+        ├── test_source_guards.py       # Quell-Guards + Analyzer-Selbsttests
+        └── test_facade_guards.py       # Selbsttests der Parken/API-Guards
 ```
 
 ## ✅ Status: PRODUCTION READY
 
-**Version**: 2.0 Final  
+**Version**: 2.1  
 **Empfohlener Modus**: Continuous  
 **Getestet mit**: Windows 10/11, Multi-Monitor-Setups  
 **Performance**: < 1% CPU, ~15MB RAM
@@ -325,6 +372,8 @@ Aut2exe.exe /in src\main.au3 /out GUI-Slider.exe /nopack
 | `tests/tools/test_geometry.py` | DEVMODEW-Layout (220 Bytes, Offset 76, signierte `dmPosition`), Slide-Out-Geometrie |
 | `tests/tools/test_geometry_model.py` | Hit-Test, Nachbar-Erkennung, virtuelle Desktop-Grenzen, Monitor-Reihenfolge, Clamping — auch für Layouts mit negativen X/Y-Koordinaten |
 | `tests/tools/test_source_guards.py` | Quell-Guards (Monitor-Index-Bounds, DPI-Out-Parameter, sichtbarer Rand) und Selbsttests der Analyzer-Regeln |
+| `tests/tools/test_slide_lifecycle.py` | Parkziel, Einfahr-Position und verloren-Regel im Referenzmodell – auch für L-förmige und gestufte Desktops und Fenster über einer Monitor-Naht |
+| `tests/tools/test_facade_guards.py` | Selbsttests der Guards für Parken/Einfahren und die öffentliche API (eine Implementierung, README-Abgleich in beide Richtungen) |
 | `AU3Check` | Nur wenn AutoIt installiert ist; wird sonst automatisch übersprungen |
 
 Exit-Code 0 = alle Checks grün.
@@ -339,7 +388,17 @@ Die Suite läuft in CI bei jedem Pull Request und bei Pushes auf `main`
 tests\test_monitor_detection.au3   # Monitor-Erkennung auf echter Hardware
 tests\test_monitor_debug.au3       # Vergleich der Erkennungsmethoden
 tests\test_auto_slide.au3          # Auto-Slide-Verhalten
+tests\test_slide_geometry.au3       # Park-/Einfahr-Geometrie, ohne Fenster
+tests\test_slide_lifecycle.au3      # Parken und Einfahren mit einem echten Fenster
+tests\test_slider_facade.au3        # Die öffentliche _SliderSystem_*-API
 ```
+
+Die drei neuen Skripte enden von selbst (Exit-Code 0, sonst 1 mit einer
+`[ERROR]`-Zeile) und gehören zum Komplett-Gate. `test_slide_geometry.au3`
+braucht keinen Desktop: Es schreibt die Monitor-Layouts direkt in
+`$g_aMonitors`. Die beiden anderen fahren ein echtes Fenster und brauchen
+eine interaktive Sitzung; was die Sitzung nicht kann (minimieren, eine
+Monitor-Naht), melden sie mit `[SKIP]`.
 
 ### Warum Offline-Tests?
 
