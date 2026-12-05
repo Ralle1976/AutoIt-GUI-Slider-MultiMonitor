@@ -116,7 +116,7 @@ _SliderSystem_SetMode($SLIDER_MODE_STANDARD)
 - `_SliderSystem_SetMode($sMode)` - Setzt den Slider-Modus (`$SLIDER_MODE_STANDARD`, `$SLIDER_MODE_CLASSIC`, `$SLIDER_MODE_DIRECT`, `$SLIDER_MODE_CONTINUOUS`)
 - `_SliderSystem_EnableAutoSlideIn([$bEnable = True[, $iDelay = 250]])` - Auto-Slide aktivieren; reagiert erst, wenn `_CheckAutoSlide($hGUI)` regelmäßig aufgerufen wird (z. B. per `AdlibRegister`)
 - `_SliderSystem_EnableVisualizer([$bEnable = True])` - Windows 11 Visualizer ein-/ausschalten
-- `_SliderSystem_ShowConfig()` - Konfigurationsfenster anzeigen
+- `_SliderSystem_ShowConfig()` - Konfigurationsdatei öffnen (derselbe Weg wie im Tray-Menü)
 - `_SliderSystem_UpdateVisualizer()` - Visualizer-Ansicht manuell aktualisieren
 
 ### Slide-Funktionen
@@ -245,6 +245,7 @@ AutoIt-GUI-Slider-MultiMonitor/
 │   │   ├── Logging.au3                 # Logging-System mit Rotation
 │   │   ├── MonitorDetection.au3        # Monitor-Erkennung, DEVMODE, Geometrie
 │   │   ├── SliderLogic.au3             # Kern-Sliding-Logik und Animation
+│   │   ├── SliderSystem.au3            # _SliderSystem_*-Einbinde-API (diese Referenz)
 │   │   ├── Visualization.au3           # Visualizer-Steuerung (Init/Update/Close)
 │   │   ├── VisualizationLayout.au3     # Visualizer-Geometrie, DPI, Hit-Test
 │   │   └── VisualizationDraw.au3       # GDI+-Zeichenroutinen
