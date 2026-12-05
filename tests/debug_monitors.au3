@@ -4,8 +4,8 @@
 #include "../src/modules/MonitorDetection.au3"
 #include "../src/modules/Logging.au3"
 
-; Initialisiere Logging (Dateipfad, nicht Verzeichnis)
-_InitLogging(@ScriptDir & "\..\logs\debug_monitors.log")
+; Initialisiere Logging (Dateipfad, nicht Verzeichnis; schlägt fehl -> Abbruch)
+If Not _InitLogging(@ScriptDir & "\..\logs\debug_monitors.log") Then Exit 1
 
 ConsoleWrite("=== Monitor Debug Tool ===" & @CRLF & @CRLF)
 

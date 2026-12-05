@@ -14,6 +14,9 @@ logs/
 *.exe
 *.a3x
 
+# Python bytecode
+__pycache__/
+
 # Backup files
 *.bak
 *.backup

@@ -35,6 +35,9 @@ Global Const $SETTING_VISUALIZER_UPDATE_INTERVAL = 100
 Global Const $SETTING_VISUALIZER_WIDTH = 400
 Global Const $SETTING_VISUALIZER_HEIGHT = 250
 
+; No other module owns a visualizer on/off flag, so the state lives here
+Global $g_bVisualizerEnabled = True
+
 ; ==========================================
 ; Einstellungs-Funktionen
 ; ==========================================

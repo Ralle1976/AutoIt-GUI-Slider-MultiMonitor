@@ -4,8 +4,8 @@
 #include "../src/includes/GlobalVars.au3"
 #include "../src/includes/Constants.au3"
 
-; Logging initialisieren (Dateipfad, nicht Verzeichnis)
-_InitLogging(@ScriptDir & "\..\logs\test_monitor_detection.log")
+; Logging initialisieren (Dateipfad, nicht Verzeichnis; schlägt fehl -> Abbruch)
+If Not _InitLogging(@ScriptDir & "\..\logs\test_monitor_detection.log") Then Exit 1
 
 ; Monitor-Erkennung testen
 ConsoleWrite("=== Test Monitor-Erkennung ===" & @CRLF)

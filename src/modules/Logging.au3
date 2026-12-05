@@ -34,7 +34,7 @@ Func _InitLogging($sLogPath = Default, $iLogLevel = Default)
     $g_sLogFilePath = StringReplace($g_sLogFilePath, "/", "\")
     If StringRight($g_sLogFilePath, 1) = "\" Then $g_sLogFilePath &= "gui-slider.log"
 
-    ; Log-Verzeichnis erstellen
+    ; Log-Verzeichnis erstellen (Pfad wurde oben normalisiert)
     Local $sLogDir = StringRegExpReplace($g_sLogFilePath, "\\[^\\]*$", "")
     If $sLogDir <> "" And $sLogDir <> $g_sLogFilePath And Not FileExists($sLogDir) Then DirCreate($sLogDir)
 

@@ -17,6 +17,14 @@ Contributions are welcome when kept focused, verifiable, and clean.
      ```bash
      python scripts/check_public_hygiene.py
      ```
+   - On Windows with AutoIt v3 installed, run the complete test & build gate and ensure it passes all checks:
+     ```bash
+     python scripts/run_checks.py
+     ```
+     The gate runs Au3Check in strict mode (every variable must be declared before use),
+     compiles `src/main.au3` for x86 and x64 and executes the scripts under `tests/`. It needs
+     an interactive desktop session because some tests open windows that the gate closes automatically.
+     If AutoIt is not installed in the default location, pass its folder with `--autoit-dir` or set `AUTOIT_DIR`.
 
 ## Review Gate
 

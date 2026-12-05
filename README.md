@@ -38,14 +38,15 @@ Ein professionelles AutoIt-Tool für intelligente GUI-Navigation zwischen mehrer
 #include "SliderSystem.au3"
 
 ; Ihr GUI erstellen
-Local $hGUI = GUICreate("Mein Programm", 400, 300)
-Local $btnSlideLeft = GUICtrlCreateButton("<- Links", 10, 10, 60, 30)
+Global $hGUI = GUICreate("Mein Programm", 400, 300)
+Local $btnSlideLeft = GUICtrlCreateButton("← Links", 10, 10, 60, 30)
 GUISetState(@SW_SHOW, $hGUI)
 
-; Slider-System initialisieren und konfigurieren
+; Slider-System aktivieren
 _SliderSystem_Init($hGUI)
 _SliderSystem_SetMode($SLIDER_MODE_CONTINUOUS)
-_SliderSystem_EnableAutoSlideIn(True, 250)
+_SliderSystem_EnableAutoSlideIn(True)
+AdlibRegister("_MyAutoSlide", 100)
 
 ; Event-Loop
 While 1
@@ -62,7 +63,13 @@ While 1
 WEnd
 
 ; Cleanup
+AdlibUnRegister("_MyAutoSlide")
 _SliderSystem_Cleanup()
+
+; Auto-Slide reagiert erst, wenn _CheckAutoSlide() regelmäßig aufgerufen wird
+Func _MyAutoSlide()
+    _CheckAutoSlide($hGUI)
+EndFunc
 ```
 
 Ein vollständiges OnEvent-Beispiel finden Sie in [examples/simple-example-onevent.au3](examples/simple-example-onevent.au3).
@@ -107,8 +114,8 @@ _SliderSystem_SetMode($SLIDER_MODE_STANDARD)
 
 ### Konfiguration
 - `_SliderSystem_SetMode($sMode)` - Setzt den Slider-Modus (`$SLIDER_MODE_STANDARD`, `$SLIDER_MODE_CLASSIC`, `$SLIDER_MODE_DIRECT`, `$SLIDER_MODE_CONTINUOUS`)
-- `_SliderSystem_EnableAutoSlideIn($bEnable = True, $iDelay = 250)` - Auto-Slide aktivieren
-- `_SliderSystem_EnableVisualizer($bEnable = True)` - Windows 11 Visualizer ein-/ausschalten
+- `_SliderSystem_EnableAutoSlideIn([$bEnable = True[, $iDelay = 250]])` - Auto-Slide aktivieren; reagiert erst, wenn `_CheckAutoSlide($hGUI)` regelmäßig aufgerufen wird (z. B. per `AdlibRegister`)
+- `_SliderSystem_EnableVisualizer([$bEnable = True])` - Windows 11 Visualizer ein-/ausschalten
 - `_SliderSystem_ShowConfig()` - Konfigurationsfenster anzeigen
 
 ### Slide-Funktionen
@@ -220,7 +227,8 @@ AutoIt-GUI-Slider-MultiMonitor/
 ├── examples/
 │   └── simple-example-onevent.au3      # Vollständiges OnEvent-Beispiel
 ├── scripts/
-│   └── check_public_hygiene.py         # Zero-Leak Hygiene-Check
+│   ├── check_public_hygiene.py         # Zero-Leak Hygiene-Check (lokal und in CI)
+│   └── run_checks.py                   # Test- & Build-Gate (Windows + AutoIt)
 ├── src/
 │   ├── main.au3                        # Haupteinstiegspunkt der Anwendung
 │   ├── includes/
@@ -229,6 +237,8 @@ AutoIt-GUI-Slider-MultiMonitor/
 │   │   └── Settings.au3                # Einstellungsverwaltung (INI)
 │   ├── modules/
 │   │   ├── AutoSlideMode.au3           # Auto-Slide (Maus-Erkennung, Delays)
+│   │   ├── DpiAwareness.au3            # Per-Monitor-DPI-Awareness
+│   │   ├── MonitorChange.au3           # Runtime-Erkennung von Monitor-Änderungen
 │   │   ├── ConfigManager.au3           # Konfigurationsverwaltung
 │   │   ├── GUIControl.au3              # Haupt-GUI, Events, Hotkeys, Slider-Modi
 │   │   ├── Logging.au3                 # Logging-System mit Rotation
@@ -239,6 +249,8 @@ AutoIt-GUI-Slider-MultiMonitor/
 │   │   └── VisualizationDraw.au3       # GDI+-Zeichenroutinen
 │   └── config/
 │       └── settings.ini.example        # Beispiel-Konfiguration
+├── examples/
+│   └── simple-example-onevent.au3      # Vollständiges Beispiel (OnEvent-Modus)
 ├── docs/
 │   ├── PROJECT_STATUS_FINAL.md         # Finaler Projektstatus
 │   ├── ARCHITECTURE.md                 # Architektur-Dokumentation
@@ -255,8 +267,8 @@ AutoIt-GUI-Slider-MultiMonitor/
     │   ├── test_geometry_model.py      # Tests des Referenzmodells
     │   └── test_source_guards.py       # Source-Guards + Analyzer-Selbsttests
     ├── debug_monitors.au3              # Monitor-Debug-Tool
-    ├── test_auto_slide.au3             # Auto-Slide Tests
-    ├── test_monitor_debug.au3          # Monitor-Debug-Tests
+    ├── test_auto_slide.au3             # Auto-Slide-Test (öffnet Test-GUI)
+    ├── test_monitor_debug.au3          # Monitor-Details (öffnet Dialoge)
     └── test_monitor_detection.au3      # Monitor-Tests
 ```
 
@@ -267,7 +279,7 @@ AutoIt-GUI-Slider-MultiMonitor/
 **Getestet mit**: Windows 10/11, Multi-Monitor-Setups  
 **Performance**: < 1% CPU, ~15MB RAM
 
-## 🧪 Testen
+## 🧪 Testen & Build
 
 ### Offline-Checks (ohne AutoIt, deterministisch)
 
@@ -277,7 +289,32 @@ Voraussetzung: Python 3.10+ — sonst nichts. Kein Netzwerk, kein Windows nötig
 python tests/run_checks.py
 ```
 
-Der Runner führt aus:
+### Komplett-Gate (Windows + AutoIt)
+
+Mit installierter AutoIt-Toolchain läuft zusätzlich das Komplett-Gate mit einem Befehl:
+
+```bash
+python scripts/run_checks.py
+```
+
+Es prüft nacheinander:
+
+1. **Hygiene** - `scripts/check_public_hygiene.py` ohne Fundstellen
+2. **Syntax** - Au3Check im Strict-Modus über alle `.au3`-Dateien
+3. **Build** - `src/main.au3` wird mit Aut2Exe für x86 und x64 kompiliert (ohne UPX)
+4. **Tests** - alle Skripte unter `tests/`; dabei geöffnete Fenster werden automatisch geschlossen
+
+Bei Erfolg endet der Lauf mit `Gate PASSED: 4/4 check(s) passed.` Liegt AutoIt nicht im
+Standardinstallationspfad, wird das Verzeichnis per `--autoit-dir` oder über die
+Umgebungsvariable `AUTOIT_DIR` angegeben. Die Logdateien der Tests landen in `logs/` und
+`tests/logs/` (gitignored). Verifiziert mit AutoIt 3.3.16.1 und 3.3.18.0 unter Windows 11.
+
+Einzelne Tests starten Sie direkt, z. B. `tests\test_monitor_detection.au3`. Die ausführbare
+Datei erstellen Sie mit:
+
+```bash
+Aut2exe.exe /in src\main.au3 /out GUI-Slider.exe /nopack
+```
 
 | Check | Prüft |
 | --- | --- |
@@ -315,6 +352,8 @@ deterministisch und ohne Hardware.
 2. Erstelle einen Feature-Branch
 3. Committe deine Änderungen
 4. Erstelle einen Pull Request
+
+Vor dem Pull Request muss der Test- & Build-Gate grün sein, Details in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 📄 Lizenz
 
