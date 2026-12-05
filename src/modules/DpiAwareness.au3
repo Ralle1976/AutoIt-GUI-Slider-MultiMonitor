@@ -1,0 +1,180 @@
+﻿#include-once
+#include "..\includes\GlobalVars.au3"
+#include "..\includes\Constants.au3"
+#include "Logging.au3"
+
+; ==========================================
+; DPI Awareness Module
+;
+; Verwaltet die DPI-Awareness des Prozesses und haelt den Koordinatenraum
+; der Fenster-APIs mit dem Monitor-Raster in Sync.
+;
+; Warum das noetig ist:
+; - GetMonitorInfo liefert physische Pixel.
+; - WinGetPos/MouseGetPos liefern in einem DPI-unaware Prozess virtualisierte
+;   Koordinaten. Beide Werte direkt zu vergleichen fuehrt in gemischten
+;   DPI-Setups zu falschen Slide-Zielen und einem verfehlten Visible-Edge.
+;
+; Warum die Awareness nicht blind gesetzt wird:
+; Eine eingebettete UDF darf die Awareness des Host-Prozesses nicht
+; eigenmaechtig umstellen - das veraendert das Layout des Hosts.
+; _InitDpiAwareness() setzt sie deshalb nur in der eigenstaendigen App;
+; die UDF stellt sie als optionale Funktion bereit.
+; ==========================================
+
+; Aktiviert die bestmoegliche DPI-Awareness fuer den Prozess.
+; Idempotent - ein zweiter Aufruf aendert nichts.
+Func _InitDpiAwareness()
+    If $g_bDpiAwarenessInitialized Then Return $g_iDpiAwarenessMode
+
+    ; Windows 10 1703+: DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4).
+    ; Die API meldet FALSE, wenn der Prozess bereits aware ist - dann hat
+    ; ein Manifest oder der Host die Awareness vorgegeben.
+    Local $hPerMonitorV2 = Ptr(-4)
+    Local $aV2 = DllCall("user32.dll", "bool", "SetProcessDpiAwarenessContext", "ptr", $hPerMonitorV2)
+    If Not @error Then
+        If $aV2[0] Then $g_iDpiAwarenessMode = $DPI_AWARENESS_PER_MONITOR_V2
+    EndIf
+
+    ; Windows 8.1+: PROCESS_PER_MONITOR_DPI_AWARE (2) ueber Shcore.dll.
+    ; S_OK ist 0, jeder andere HRESULT bedeutet Ablehnung.
+    If $g_iDpiAwarenessMode = $DPI_AWARENESS_UNAWARE Then
+        Local $aPerMonitor = DllCall("Shcore.dll", "int", "SetProcessDpiAwareness", "int", 2)
+        If Not @error Then
+            If $aPerMonitor[0] = 0 Then $g_iDpiAwarenessMode = $DPI_AWARENESS_PER_MONITOR
+        EndIf
+    EndIf
+
+    ; Ab Windows Vista: system-DPI-aware
+    If $g_iDpiAwarenessMode = $DPI_AWARENESS_UNAWARE Then
+        Local $aSystem = DllCall("user32.dll", "bool", "SetProcessDPIAware")
+        If Not @error Then
+            If $aSystem[0] Then $g_iDpiAwarenessMode = $DPI_AWARENESS_SYSTEM
+        EndIf
+    EndIf
+
+    ; Der effektive Modus wird gemessen statt angenommen: ein Manifest oder
+    ; der Host-Prozess kann die Awareness bereits vorgegeben haben. Der
+    ; gemessene Modus beschreibt die Wirklichkeit und gewinnt.
+    Local $iDetected = _GetDpiAwarenessMode()
+    If $iDetected > $g_iDpiAwarenessMode Then $g_iDpiAwarenessMode = $iDetected
+
+    $g_bDpiAwarenessInitialized = True
+
+    _LogInfo("DPI-Awareness: " & _GetDpiAwarenessName($g_iDpiAwarenessMode))
+    If $g_iDpiAwarenessMode = $DPI_AWARENESS_UNAWARE Then
+        _LogWarning("Prozess bleibt DPI-unaware - Fenster-Koordinaten werden von Windows virtualisiert")
+    EndIf
+
+    Return $g_iDpiAwarenessMode
+EndFunc
+
+; Ermittelt den effektiven DPI-Modus des Prozesses.
+; 0 = unaware, 1 = system, 2 = per-monitor (v1/v2 werden zusammengefasst).
+Func _GetDpiAwarenessMode()
+    ; GetThreadDpiAwarenessContext hat keine Parameter und liefert den
+    ; Context als Rueckgabewert (ab Windows 10 1607).
+    Local $aThread = DllCall("user32.dll", "ptr", "GetThreadDpiAwarenessContext")
+    If Not @error Then
+        Local $hContext = $aThread[0]
+        If $hContext <> 0 Then
+            Local $aAwareness = DllCall("user32.dll", "int", "GetAwarenessFromDpiAwarenessContext", "ptr", $hContext)
+            If Not @error Then
+                If $aAwareness[0] = 2 Then Return $DPI_AWARENESS_PER_MONITOR
+                If $aAwareness[0] = 1 Then Return $DPI_AWARENESS_SYSTEM
+                If $aAwareness[0] = 0 Then Return $DPI_AWARENESS_UNAWARE
+            EndIf
+        EndIf
+    EndIf
+
+    ; Fallback ab Windows Vista: GetProcessDPIAware kennt nur unaware/aware
+    Local $aAware = DllCall("user32.dll", "bool", "GetProcessDPIAware")
+    If Not @error Then
+        If $aAware[0] Then Return $DPI_AWARENESS_SYSTEM
+        Return $DPI_AWARENESS_UNAWARE
+    EndIf
+
+    Return $DPI_AWARENESS_UNAWARE
+EndFunc
+
+; Liefert einen lesbaren Namen fuer den DPI-Modus.
+Func _GetDpiAwarenessName($iMode)
+    Switch $iMode
+        Case $DPI_AWARENESS_PER_MONITOR_V2
+            Return "PER_MONITOR_AWARE_V2"
+        Case $DPI_AWARENESS_PER_MONITOR
+            Return "PER_MONITOR_AWARE"
+        Case $DPI_AWARENESS_SYSTEM
+            Return "SYSTEM_DPI_AWARE"
+        Case Else
+            Return "DPI_UNAWARE"
+    EndSwitch
+EndFunc
+
+; Liefert den DPI eines Monitors (96 = 100% Skalierung).
+; 0 bedeutet "nicht ermittelbar" - dann greifen die Aufrufer auf ihre
+; Heuristik zurueck. GetDpiForMonitor liefert in einem DPI-unaware Prozess
+; die System-DPI - nach _InitDpiAwareness() stimmt der Wert pro Monitor.
+Func _GetMonitorDpi($iMonitor)
+    If $iMonitor < 1 Or $iMonitor > UBound($g_aMonitorHandles) Then Return 0
+
+    Local $hMonitor = $g_aMonitorHandles[$iMonitor]
+    If $hMonitor = 0 Then Return 0
+
+    Local $iDpiX = 0
+    Local $iDpiY = 0
+    DllCall("Shcore.dll", "int", "GetDpiForMonitor", "handle", $hMonitor, "int", 0, "uint*", $iDpiX, "uint*", $iDpiY)
+    If @error Then Return 0
+
+    If $iDpiX <= 0 Then Return 0
+    Return $iDpiX
+EndFunc
+
+
+; Ermittelt den Faktor, mit dem die Monitor-Rechtecke aus GetMonitorInfo in
+; den Koordinatenraum der Fenster-APIs umzurechnen sind.
+;
+; Der Faktor wird nicht angenommen, sondern gemessen: virtueller Desktop
+; aus den System-Metriken gegen die Union der Monitor-Rechtecke. Beide
+; messen dieselbe Sache - stimmen die Breiten ueberein, sind beide Raeume
+; identisch (Faktor 1.0), sonst ist der Quotient genau der Umrechnungs-
+; faktor.
+Func _GetMonitorCoordinateScale($aRawMonitors)
+    ; In einem per-monitor-aware Prozess sind beide Raeume identisch.
+    If $g_iDpiAwarenessMode = $DPI_AWARENESS_PER_MONITOR Then Return 1.0
+    If $g_iDpiAwarenessMode = $DPI_AWARENESS_PER_MONITOR_V2 Then Return 1.0
+
+    ; System-DPI-aware Prozesse skalieren die Fenster selbst - die
+    ; Rechtecke werden bewusst nicht umgerechnet.
+    If $g_iDpiAwarenessMode = $DPI_AWARENESS_SYSTEM Then
+        _LogWarning("Prozess ist nur system-DPI-aware - Fenster-Koordinaten koennen vom Monitor-Raster abweichen")
+        Return 1.0
+    EndIf
+
+    If Not IsArray($aRawMonitors) Then Return 1.0
+    If $aRawMonitors[0][0] < 1 Then Return 1.0
+
+    ; Physische Breite des virtuellen Desktops aus den Monitor-Rechtecken
+    Local $iLeft = 2147483647
+    Local $iRight = -2147483647
+    For $i = 1 To $aRawMonitors[0][0]
+        If $aRawMonitors[$i][2] < $iLeft Then $iLeft = $aRawMonitors[$i][2]
+        If $aRawMonitors[$i][2] + $aRawMonitors[$i][0] > $iRight Then $iRight = $aRawMonitors[$i][2] + $aRawMonitors[$i][0]
+    Next
+    Local $iPhysicalWidth = $iRight - $iLeft
+    If $iPhysicalWidth <= 0 Then Return 1.0
+
+    ; Virtualisierte Breite aus den System-Metriken (SM_CXVIRTUALSCREEN)
+    Local $aMetrics = DllCall("user32.dll", "int", "GetSystemMetrics", "int", 78)
+    If @error Then Return 1.0
+    Local $iLogicalWidth = $aMetrics[0]
+    If $iLogicalWidth <= 0 Then Return 1.0
+
+    ; Nur plausible Anzeigeskalierungen uebernehmen - ein Quotient ausserhalb
+    ; des Bereichs bedeutet, dass die beiden Messungen nicht zusammenpassen.
+    Local $fScale = $iLogicalWidth / $iPhysicalWidth
+    If $fScale <= 0.25 Or $fScale > 1.0 Then Return 1.0
+
+    Return $fScale
+EndFunc
+

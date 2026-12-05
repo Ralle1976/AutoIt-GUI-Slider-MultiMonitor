@@ -1,4 +1,4 @@
-#cs ----------------------------------------------------------------------------
+﻿#cs ----------------------------------------------------------------------------
  AutoIt Version: 3.3.16.1
  Author:         Test Auto-Slide Feature
 
@@ -22,7 +22,7 @@ _LogInfo("=== Auto-Slide Test gestartet ===")
 
 ; Erkenne Monitore
 Local $aMonitors = _GetMonitors()
-If @error Or $aMonitors[0][0] = 0 Then
+If Not _IsUsableMonitorArray($aMonitors) Then
     MsgBox(16, "Fehler", "Keine Monitore erkannt!")
     Exit
 EndIf

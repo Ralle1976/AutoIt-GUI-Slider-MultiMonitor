@@ -1,4 +1,4 @@
-#cs ----------------------------------------------------------------------------
+﻿#cs ----------------------------------------------------------------------------
  AutoIt Version: 3.3.16.1
  UDF Name: GUI-Slider-MultiMonitor
  Description: Multi-Monitor GUI Slider System UDF
@@ -30,6 +30,8 @@
 #include "src\modules\Visualization.au3"
 #include "src\modules\GUIControl.au3"
 #include "src\modules\AutoSlideMode.au3"
+#include "src\modules\DpiAwareness.au3"
+#include "src\modules\MonitorChange.au3"
 
 ; ==========================================
 ; UDF Constants
@@ -70,9 +72,20 @@ Func _SliderSystem_Init($hGUI)
     ; Logging initialisieren
     If Not _InitLogging() Then Return SetError(2, 0, False)
     
+    ; DPI-Awareness des Host-Prozesses pruefen. Die UDF stellt sie nicht
+    ; eigenmaechtig um - das wuerde das Layout des Hosts veraendern. Der
+    ; Aufrufer kann _InitDpiAwareness() vor _SliderSystem_Init() aufrufen.
+    If $g_iDpiAwarenessMode = 0 Then
+        $g_iDpiAwarenessMode = _GetDpiAwarenessMode()
+        If $g_iDpiAwarenessMode = 0 Then
+            _LogWarning("Host-Prozess ist DPI-unaware - Monitor-Koordinaten werden von Windows virtualisiert. " & _
+                        "Rufe _InitDpiAwareness() vor _SliderSystem_Init() auf, um das zu vermeiden.")
+        EndIf
+    EndIf
+
     ; Monitor-System initialisieren
     Local $aMonitors = _GetMonitors()
-    If @error Or $aMonitors[0][0] = 0 Then Return SetError(3, 0, False)
+    If Not _IsUsableMonitorArray($aMonitors) Then Return SetError(3, 0, False)
     
     ; GUI-Handle speichern
     $__SliderSystem_hTargetGUI = $hGUI
@@ -290,6 +303,7 @@ Func _SliderSystem_ShowConfig()
     
     ; Monitor-Informationen
     Local $aMonitors = _GetMonitors()
+    If Not _IsUsableMonitorArray($aMonitors) Then $aMonitors = _GetMonitorsFallback()
     GUICtrlCreateGroup("Monitor-Setup", 10, 160, 430, 100)
     Local $sMonitorInfo = "Erkannte Monitore: " & $aMonitors[0][0] & @CRLF
     For $i = 1 To $aMonitors[0][0]
@@ -359,4 +373,20 @@ Func _SliderSystem_UpdateVisualizer()
     If $__SliderSystem_bVisualizerEnabled Then
         _UpdateVisualization()
     EndIf
+EndFunc
+
+; #FUNCTION# ====================================================================================================================
+; Name ..........: _SliderSystem_RefreshMonitors
+; Description ...: Prueft, ob sich das Monitor-Layout geaendert hat, und haelt
+;                  den internen Zustand bei Bedarf aktuell. Der Host sollte das
+;                  regelmaessig aufrufen (z.B. einmal pro Sekunde) oder
+;                  _RegisterMonitorChangeHandler() verwenden.
+; Syntax ........: _SliderSystem_RefreshMonitors()
+; Parameters ....: keine
+; Return values .: True - Layout hat sich geaendert und wurde uebernommen,
+;                  False - Layout unveraendert
+; ===============================================================================================================================
+Func _SliderSystem_RefreshMonitors()
+    If Not $__SliderSystem_bInitialized Then Return SetError(1, 0, False)
+    Return _CheckMonitorLayoutChange()
 EndFunc

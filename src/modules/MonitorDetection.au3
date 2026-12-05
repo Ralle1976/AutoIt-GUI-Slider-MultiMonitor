@@ -1,7 +1,8 @@
-#include-once
+﻿#include-once
 #include "..\includes\GlobalVars.au3"
 #include "..\includes\Constants.au3"
 #include "Logging.au3"
+#include "DpiAwareness.au3"
 
 ; ==========================================
 ; Monitor Detection Module
@@ -10,22 +11,39 @@
 ; Struktur für erweiterte Monitor-Informationen
 Global $g_aMonitorDetails[1][6] ; [Index][DeviceName, Left, Top, Width, Height, Primary]
 
+; Erstellt eine DEVMODEW-Struktur mit dem korrekten Windows-Layout (220 Bytes).
+; Wichtig: dmPosition ist die Display-Variante der Union und liegt direkt nach
+; dmFields - als SIGNIERTER Long. Monitore links von/oberhalb des primären
+; Monitors haben negative Koordinaten und würden als dword als riesige
+; positive Zahlen gelesen. Ein angehängtes dmPosition am Struktur-Ende ist
+; zudem falsch und lässt EnumDisplaySettingsW wegen falscher dmSize scheitern.
+Func _DevModeStruct()
+    Return DllStructCreate("wchar dmDeviceName[32];word dmSpecVersion;word dmDriverVersion;word dmSize;word dmDriverExtra;dword dmFields;" & _
+                           "long dmPositionX;long dmPositionY;dword dmDisplayOrientation;dword dmDisplayFixedOutput;" & _
+                           "short dmColor;short dmDuplex;short dmYResolution;short dmTTOption;short dmCollate;" & _
+                           "wchar dmFormName[32];word dmLogPixels;dword dmBitsPerPel;dword dmPelsWidth;dword dmPelsHeight;" & _
+                           "dword dmDisplayFlags;dword dmDisplayFrequency;dword dmICMMethod;dword dmICMIntent;dword dmMediaType;" & _
+                           "dword dmDitherType;dword dmReserved1;dword dmReserved2;dword dmPanningWidth;dword dmPanningHeight")
+EndFunc
+
 ; Hauptfunktion zur Monitor-Erkennung
 Func _GetMonitors()
     _LogInfo("Starte Monitor-Erkennung...")
     
     ; Versuche zuerst die Basis-Methode (funktioniert zuverlässig)
+    ; WICHTIG: AutoIt wertet "Or" nicht kurzschließend aus - deshalb wird das
+    ; Ergebnis erst über _IsUsableMonitorArray() geprüft, bevor indiziert wird.
     Local $aMonitors = _GetMonitorsBasic()
-    If @error Or $aMonitors[0][0] = 0 Or _HasInvalidPositions($aMonitors) Then
+    If Not _IsUsableMonitorArray($aMonitors) Then
         _LogWarning("Basis-Monitor-Erkennung fehlgeschlagen oder ungültige Positionen, versuche erweiterte Methode")
         $aMonitors = _GetMonitorsExtended()
-        If @error Or $aMonitors[0][0] = 0 Or _HasInvalidPositions($aMonitors) Then
+        If Not _IsUsableMonitorArray($aMonitors) Then
             _LogWarning("Erweiterte Monitor-Erkennung fehlgeschlagen, verwende einfache Methode")
             $aMonitors = _GetMonitorsSimple()
-            If @error Or $aMonitors[0][0] = 0 Then
+            If Not _IsUsableMonitorArray($aMonitors) Then
                 _LogError("Alle Monitor-Erkennungsmethoden fehlgeschlagen, verwende Notfall-Fallback")
                 $aMonitors = _GetMonitorsFallback()
-                If @error Or $aMonitors[0][0] = 0 Then
+                If Not _IsUsableMonitorArray($aMonitors) Then
                     _LogError("Monitor-Erkennung komplett fehlgeschlagen!")
                     Return SetError($ERR_NO_MONITORS, 0, 0)
                 EndIf
@@ -68,6 +86,10 @@ Func _GetMonitorsFallback()
     $g_iMonitorCount = 1
     $g_aMonitors = $aMonitors
     
+    ; Die Werte kommen aus @DesktopWidth - sie liegen bereits im
+    ; Koordinatenraum der Fenster-APIs, eine Umrechnung entfaellt.
+    $g_fMonitorCoordinateScale = 1.0
+
     _LogInfo("Fallback: 1 Monitor mit " & @DesktopWidth & "x" & @DesktopHeight & " @ 0,0")
     
     Return $aMonitors
@@ -86,20 +108,15 @@ Func _GetMonitorsSimple()
     $aMonitors[0][0] = $iMonitorCount
     
     ; Für jeden Monitor Desktop-Informationen sammeln
+    Local $iOffsetX = 0
     For $i = 1 To $iMonitorCount
-        If $i = 1 Then
-            ; Primärer Monitor
-            $aMonitors[$i][0] = @DesktopWidth
-            $aMonitors[$i][1] = @DesktopHeight  
-            $aMonitors[$i][2] = 0
-            $aMonitors[$i][3] = 0
-        Else
-            ; Weitere Monitore - Standardwerte
-            $aMonitors[$i][0] = 1920
-            $aMonitors[$i][1] = 1080
-            $aMonitors[$i][2] = ($i - 1) * 1920  ; Nebeneinander
-            $aMonitors[$i][3] = 0
-        EndIf
+        ; Es liegen keine echten Koordinaten vor: alle Monitore werden mit der
+        ; Desktop-Größe angenommen und lückenlos nebeneinander gelegt.
+        $aMonitors[$i][0] = @DesktopWidth
+        $aMonitors[$i][1] = @DesktopHeight
+        $aMonitors[$i][2] = $iOffsetX
+        $aMonitors[$i][3] = 0
+        $iOffsetX += @DesktopWidth
         
         _LogDebug("Monitor " & $i & " (Simple): " & $aMonitors[$i][0] & "x" & $aMonitors[$i][1] & " @ " & $aMonitors[$i][2] & "," & $aMonitors[$i][3])
     Next
@@ -107,6 +124,10 @@ Func _GetMonitorsSimple()
     $g_iMonitorCount = $iMonitorCount
     $g_aMonitors = $aMonitors
     
+    ; Die Werte kommen aus @DesktopWidth - sie liegen bereits im
+    ; Koordinatenraum der Fenster-APIs, eine Umrechnung entfaellt.
+    $g_fMonitorCoordinateScale = 1.0
+
     Return $aMonitors
 EndFunc
 
@@ -127,46 +148,74 @@ Local $iVirtualTop = DllCall("user32.dll", "int", "GetSystemMetrics", "int", 77)
 _LogDebug("Virtueller Desktop: " & $iVirtualLeft & "," & $iVirtualTop & " - " & $iVirtualWidth & "x" & $iVirtualHeight)
 
 ; Verwende die alte Methode mit korrekter Struktur
-Local $hMonitorList[13]
-Local $iIndex = 0
 
 ; Callback für Monitor-Enumeration
 Local $hCallback = DllCallbackRegister("_MonitorEnumCallback", "bool", "handle;handle;ptr;lparam")
+If $hCallback = 0 Or DllCallbackGetPtr($hCallback) = 0 Then
+    _LogError("DllCallbackRegister fehlgeschlagen - Monitor-Enumeration nicht möglich")
+    Return SetError($ERR_NO_MONITORS, 0, 0)
+EndIf
+
 Local $tData = DllStructCreate("int Count;handle Monitors[12]")
 
-DllCall("user32.dll", "bool", "EnumDisplayMonitors", "handle", 0, "ptr", 0, _
+Local $aEnum = DllCall("user32.dll", "bool", "EnumDisplayMonitors", "handle", 0, "ptr", 0, _
         "ptr", DllCallbackGetPtr($hCallback), "lparam", DllStructGetPtr($tData))
+DllCallbackFree($hCallback)
+
+If @error Or Not $aEnum[0] Then
+    _LogError("EnumDisplayMonitors fehlgeschlagen - Error: " & @error)
+    Return SetError($ERR_NO_MONITORS, 0, 0)
+EndIf
 
 $iMonitorCount = DllStructGetData($tData, "Count")
+If $iMonitorCount > 12 Then
+    _LogWarning("Mehr als 12 Monitore gefunden - verwende nur die ersten 12")
+    $iMonitorCount = 12
+EndIf
+
+; Handles für spätere DPI-Abfragen merken (Reihenfolge = Monitor-Index)
+ReDim $g_aMonitorHandles[$iMonitorCount + 1]
 
     ; Hole Informationen für jeden Monitor
     For $i = 1 To $iMonitorCount
         Local $hMonitor = DllStructGetData($tData, "Monitors", $i)
+        $g_aMonitorHandles[$i] = $hMonitor
         Local $tMonitorInfo = DllStructCreate("dword Size;int Left;int Top;int Right;int Bottom;int WorkLeft;int WorkTop;int WorkRight;int WorkBottom;dword Flags")
         DllStructSetData($tMonitorInfo, "Size", DllStructGetSize($tMonitorInfo))
         
         Local $aResult = DllCall("user32.dll", "bool", "GetMonitorInfo", "handle", $hMonitor, "ptr", DllStructGetPtr($tMonitorInfo))
         
-        If @error Or Not $aResult[0] Then
-            _LogError("GetMonitorInfo fehlgeschlagen für Monitor " & $i & " - Error: " & @error)
-            ; Fallback-Werte setzen
-            $aMonitors[$i][0] = 1920  ; Standard-Breite
-            $aMonitors[$i][1] = 1080  ; Standard-Höhe
-            $aMonitors[$i][2] = ($i - 1) * 1920  ; Nebeneinander anordnen
-            $aMonitors[$i][3] = 0
-        Else
+        If Not @error And $aResult[0] Then
             $aMonitors[$i][0] = DllStructGetData($tMonitorInfo, "Right") - DllStructGetData($tMonitorInfo, "Left")
             $aMonitors[$i][1] = DllStructGetData($tMonitorInfo, "Bottom") - DllStructGetData($tMonitorInfo, "Top")
             $aMonitors[$i][2] = DllStructGetData($tMonitorInfo, "Left")
             $aMonitors[$i][3] = DllStructGetData($tMonitorInfo, "Top")
         EndIf
         
+        ; Ungültige Geometrie (z.B. GetMonitorInfo-Fehler) mit Standardwerten ersetzen
+        If $aMonitors[$i][0] <= 0 Or $aMonitors[$i][1] <= 0 Then
+            _LogError("GetMonitorInfo lieferte keine gültige Geometrie für Monitor " & $i & " - Error: " & @error)
+            $aMonitors[$i][0] = 1920
+            $aMonitors[$i][1] = 1080
+            $aMonitors[$i][2] = ($i - 1) * 1920
+            $aMonitors[$i][3] = 0
+        EndIf
+        
         _LogDebug("Monitor " & $i & ": " & $aMonitors[$i][0] & "x" & $aMonitors[$i][1] & " @ " & $aMonitors[$i][2] & "," & $aMonitors[$i][3])
     Next
     
-    DllCallbackFree($hCallback)
-    
+    ; Die Anzahl muss vor der Umrechnung stehen - die beiden Helfer laufen
+    ; ueber $aMonitors[0][0].
     $aMonitors[0][0] = $iMonitorCount
+
+    ; GetMonitorInfo liefert physische Pixel, die Fenster-APIs in einem
+    ; DPI-unaware Prozess virtualisierte Koordinaten. Beide Welten auf
+    ; denselben Nenner bringen, sonst treffen alle Vergleiche
+    ; (Slide-Ziel, Visible-Edge, Fensterrueckholung) die falsche Stelle.
+    Local $fScale = _GetMonitorCoordinateScale($aMonitors)
+    _ScaleMonitorRects($aMonitors, $fScale)
+    $g_fMonitorCoordinateScale = $fScale
+
     $g_iMonitorCount = $iMonitorCount
     $g_aMonitors = $aMonitors
     
@@ -201,6 +250,10 @@ Func _GetMonitorsExtended()
     Local $aDisplays[1][6] ; [Index][DeviceName, Left, Top, Width, Height, Primary]
     Local $iDisplayCount = 0
 
+    ; Diese Methode sortiert um - die Handles werden nach der Sortierung
+    ; neu zugeteilt, sonst liefert die DPI-Abfrage 0.
+    ReDim $g_aMonitorHandles[1]
+
     ; DISPLAY_DEVICE Struktur
     Local $tDisplayDevice = DllStructCreate("dword cb;wchar DeviceName[32];wchar DeviceString[128];dword StateFlags;wchar DeviceID[128];wchar DeviceKey[128]")
     DllStructSetData($tDisplayDevice, "cb", DllStructGetSize($tDisplayDevice))
@@ -217,20 +270,9 @@ Func _GetMonitorsExtended()
             _LogDebug("Gefunden: " & $sDeviceName & " - Flags: " & $iStateFlags)
 
             ; Hole Monitor-Informationen
-            Local $tDevMode = DllStructCreate("wchar dmDeviceName[32];word dmSpecVersion;word dmDriverVersion;word dmSize;word dmDriverExtra;dword dmFields;" & _
-                                            "short dmOrientation;short dmPaperSize;short dmPaperLength;short dmPaperWidth;short dmScale;short dmCopies;" & _
-                                            "short dmDefaultSource;short dmPrintQuality;short dmColor;short dmDuplex;short dmYResolution;short dmTTOption;" & _
-                                            "short dmCollate;wchar dmFormName[32];word dmLogPixels;dword dmBitsPerPel;dword dmPelsWidth;dword dmPelsHeight;" & _
-                                            "dword dmDisplayFlags;dword dmDisplayFrequency;dword dmICMMethod;dword dmICMIntent;dword dmMediaType;" & _
-                                            "dword dmDitherType;dword dmReserved1;dword dmReserved2;dword dmPanningWidth;dword dmPanningHeight;" & _
-                                            "dword dmPositionX;dword dmPositionY")
+            Local $tDevMode = _DevModeStruct()
             DllStructSetData($tDevMode, "dmSize", DllStructGetSize($tDevMode))
 
-            ; Versuche zuerst die physische Auflösung zu ermitteln
-            Local $aPhysical = _GetPhysicalResolution($sDeviceName)
-            Local $iPhysWidth = $aPhysical[0]
-            Local $iPhysHeight = $aPhysical[1]
-            
             Local $aEnum = DllCall("user32.dll", "bool", "EnumDisplaySettingsW", "wstr", $sDeviceName, "dword", -1, "struct*", $tDevMode)
             If Not @error And $aEnum[0] Then
                 $iDisplayCount += 1
@@ -252,9 +294,6 @@ Func _GetMonitorsExtended()
                 
                 _LogDebug("Monitor " & $iDisplayCount & " - Effektive Auflösung: " & $iEffectiveWidth & "x" & $iEffectiveHeight)
                 _LogDebug("Monitor " & $iDisplayCount & " - Position: " & $iPositionX & "," & $iPositionY)
-                If $iPhysWidth > 0 And $iPhysHeight > 0 Then
-                    _LogDebug("Monitor " & $iDisplayCount & " - Physische Auflösung verfügbar: " & $iPhysWidth & "x" & $iPhysHeight & " (nicht verwendet für Positionierung)")
-                EndIf
                 
                 $aDisplays[$iDisplayCount][5] = BitAND($iStateFlags, 0x00000004) ? 1 : 0 ; DISPLAY_DEVICE_PRIMARY_DEVICE
 
@@ -297,6 +336,18 @@ Func _GetMonitorsExtended()
     ; DEAKTIVIERT: Korrigiere die Positionierung für physische Auflösungen
     ; Die Windows-Positionen sind korrekt und sollen nicht überschrieben werden
     ; _CorrectMonitorPositions($aMonitors, $aDisplays)
+
+    ; Die Handles vor der Umrechnung zuordnen - die Rechtecke muessen da
+    ; noch in physischen Pixeln vorliegen.
+    _CollectMonitorHandlesByRect($aMonitors)
+
+    ; GetMonitorInfo liefert physische Pixel, die Fenster-APIs in einem
+    ; DPI-unaware Prozess virtualisierte Koordinaten. Beide Welten auf
+    ; denselben Nenner bringen, sonst treffen alle Vergleiche
+    ; (Slide-Ziel, Visible-Edge, Fensterrueckholung) die falsche Stelle.
+    Local $fScale = _GetMonitorCoordinateScale($aMonitors)
+    _ScaleMonitorRects($aMonitors, $fScale)
+    $g_fMonitorCoordinateScale = $fScale
 
     $g_iMonitorCount = $iDisplayCount
     $g_aMonitors = $aMonitors
@@ -595,6 +646,7 @@ EndFunc
 ; Prüft ob Monitor-Array ungültige Positionen hat (alle 0,0)
 Func _HasInvalidPositions($aMonitors)
     If Not IsArray($aMonitors) Or UBound($aMonitors) < 2 Then Return True
+    If UBound($aMonitors, 2) < 4 Then Return True
     
     ; Prüfe ob mehr als ein Monitor alle die gleiche Position haben
     Local $iSamePositions = 0
@@ -608,9 +660,20 @@ Func _HasInvalidPositions($aMonitors)
     Return ($iSamePositions > 1)
 EndFunc
 
+; Prüft, ob ein Ergebnis der Monitor-Erkennung verwendbar ist.
+; Vermeidet Indizierung von Nicht-Arrays (AutoIt wertet "Or" nicht kurzschließend aus).
+Func _IsUsableMonitorArray($aMonitors)
+    If Not IsArray($aMonitors) Then Return False
+    If UBound($aMonitors) < 2 Then Return False
+    If UBound($aMonitors, 2) < 4 Then Return False
+    If $aMonitors[0][0] < 1 Then Return False
+    Return Not _HasInvalidPositions($aMonitors)
+EndFunc
+
 ; Sortiert Monitore nach X-Position (links nach rechts)
 Func _SortMonitorsByPosition(ByRef $aMonitors)
-    If Not IsArray($aMonitors) Or $aMonitors[0][0] <= 1 Then Return
+    If Not IsArray($aMonitors) Then Return
+    If $aMonitors[0][0] <= 1 Then Return
     
     _LogDebug("Sortiere " & $aMonitors[0][0] & " Monitore nach X-Position")
     
@@ -727,14 +790,8 @@ Func _GetPhysicalResolution($sDeviceName)
     Local $iMaxWidth = 0, $iMaxHeight = 0
     Local $iModeNum = 0
     
-    ; DEVMODE Struktur
-    Local $tDevMode = DllStructCreate("wchar dmDeviceName[32];word dmSpecVersion;word dmDriverVersion;word dmSize;word dmDriverExtra;dword dmFields;" & _
-                                    "short dmOrientation;short dmPaperSize;short dmPaperLength;short dmPaperWidth;short dmScale;short dmCopies;" & _
-                                    "short dmDefaultSource;short dmPrintQuality;short dmColor;short dmDuplex;short dmYResolution;short dmTTOption;" & _
-                                    "short dmCollate;wchar dmFormName[32];word dmLogPixels;dword dmBitsPerPel;dword dmPelsWidth;dword dmPelsHeight;" & _
-                                    "dword dmDisplayFlags;dword dmDisplayFrequency;dword dmICMMethod;dword dmICMIntent;dword dmMediaType;" & _
-                                    "dword dmDitherType;dword dmReserved1;dword dmReserved2;dword dmPanningWidth;dword dmPanningHeight;" & _
-                                    "dword dmPositionX;dword dmPositionY")
+    ; DEVMODE Struktur (korrektes Layout, sonst schlägt EnumDisplaySettingsW fehl)
+    Local $tDevMode = _DevModeStruct()
     
     ; Durchlaufe alle verfügbaren Display-Modi
     While 1
@@ -786,23 +843,18 @@ Func _CorrectMonitorPositions(ByRef $aMonitors, ByRef $aDisplays)
     
     For $i = 1 To $aDisplays[0][0]
         ; Hole ursprüngliche effektive Werte aus der ersten Erkennung
-        Local $tDevMode = DllStructCreate("wchar dmDeviceName[32];word dmSpecVersion;word dmDriverVersion;word dmSize;word dmDriverExtra;dword dmFields;" & _
-                                        "short dmOrientation;short dmPaperSize;short dmPaperLength;short dmPaperWidth;short dmScale;short dmCopies;" & _
-                                        "short dmDefaultSource;short dmPrintQuality;short dmColor;short dmDuplex;short dmYResolution;short dmTTOption;" & _
-                                        "short dmCollate;wchar dmFormName[32];word dmLogPixels;dword dmBitsPerPel;dword dmPelsWidth;dword dmPelsHeight;" & _
-                                        "dword dmDisplayFlags;dword dmDisplayFrequency;dword dmICMMethod;dword dmICMIntent;dword dmMediaType;" & _
-                                        "dword dmDitherType;dword dmReserved1;dword dmReserved2;dword dmPanningWidth;dword dmPanningHeight;" & _
-                                        "dword dmPositionX;dword dmPositionY")
+        Local $tDevMode = _DevModeStruct()
         DllStructSetData($tDevMode, "dmSize", DllStructGetSize($tDevMode))
         
         Local $aEnum = DllCall("user32.dll", "bool", "EnumDisplaySettingsW", "wstr", $aDisplays[$i][0], "dword", -1, "struct*", $tDevMode)
         If Not @error And $aEnum[0] Then
-            $aOriginalInfo[$i][0] = DllStructGetData($tDevMode, "dmPositionX")      ; Original X
-            $aOriginalInfo[$i][1] = DllStructGetData($tDevMode, "dmPositionY")      ; Original Y  
+            $aOriginalInfo[$i][0] = DllStructGetData($tDevMode, "dmPositionX")      ; Original X (signed)
+            $aOriginalInfo[$i][1] = DllStructGetData($tDevMode, "dmPositionY")      ; Original Y (signed)
             $aOriginalInfo[$i][2] = DllStructGetData($tDevMode, "dmPelsWidth")      ; Original Width
             $aOriginalInfo[$i][3] = DllStructGetData($tDevMode, "dmPelsHeight")     ; Original Height
-            $aOriginalInfo[$i][4] = $aMonitors[$i][0] / $aOriginalInfo[$i][2]       ; Scale X
-            $aOriginalInfo[$i][5] = $aMonitors[$i][1] / $aOriginalInfo[$i][3]       ; Scale Y
+            ; Division durch 0 vermeiden: unbrauchbare Modi werden als Skalierung 1 behandelt
+            $aOriginalInfo[$i][4] = ($aOriginalInfo[$i][2] > 0) ? ($aMonitors[$i][0] / $aOriginalInfo[$i][2]) : 1
+            $aOriginalInfo[$i][5] = ($aOriginalInfo[$i][3] > 0) ? ($aMonitors[$i][1] / $aOriginalInfo[$i][3]) : 1
             
             _LogDebug("Monitor " & $i & " Original: " & $aOriginalInfo[$i][0] & "," & $aOriginalInfo[$i][1] & " " & $aOriginalInfo[$i][2] & "x" & $aOriginalInfo[$i][3])
             _LogDebug("Monitor " & $i & " Physisch: " & $aMonitors[$i][0] & "x" & $aMonitors[$i][1] & " Scale: " & $aOriginalInfo[$i][4] & "x" & $aOriginalInfo[$i][5])
@@ -899,6 +951,76 @@ Func _GetPhysicalLeftMonitor($iWindowsMonitor)
     Local $iPhysicalPos = _GetPhysicalPositionByWindowsMonitor($iWindowsMonitor)
     If $iPhysicalPos <= 1 Then Return 0  ; Ist bereits ganz links
     Return _GetWindowsMonitorByPhysicalPosition($iPhysicalPos - 1)
+EndFunc
+
+; Rechnet die Monitor-Rechtecke in den Koordinatenraum der Fenster-APIs um.
+; Der Faktor 1.0 bedeutet, dass beide Raeume identisch sind.
+Func _ScaleMonitorRects(ByRef $aMonitors, $fScale)
+    If Not IsArray($aMonitors) Then Return
+    If $fScale = 1.0 Then Return
+
+    For $i = 1 To $aMonitors[0][0]
+        $aMonitors[$i][0] = Int($aMonitors[$i][0] * $fScale)
+        $aMonitors[$i][1] = Int($aMonitors[$i][1] * $fScale)
+        $aMonitors[$i][2] = Int($aMonitors[$i][2] * $fScale)
+        $aMonitors[$i][3] = Int($aMonitors[$i][3] * $fScale)
+    Next
+EndFunc
+
+; Ordnet die HMONITOR-Handles den Monitoren zu, indem die Rechtecke verglichen
+; werden. Die erweiterte Erkennung sortiert nach Display-Nummer - die
+; Reihenfolge der Handles entspricht dann nicht mehr der Monitor-Reihenfolge
+; und die DPI-Abfrage liefe ins Leere.
+Func _CollectMonitorHandlesByRect($aMonitors)
+    If Not IsArray($aMonitors) Then Return
+    If $aMonitors[0][0] < 1 Then Return
+
+    Local $tData = DllStructCreate("int Count;handle Monitors[12]")
+    Local $hCallback = DllCallbackRegister("_MonitorEnumCallback", "bool", "handle;handle;ptr;lparam")
+    If $hCallback = 0 Then
+        _LogWarning("Monitor-Handles nicht zuordenbar - die DPI-Erkennung nutzt die Heuristik")
+        Return
+    EndIf
+
+    Local $aEnum = DllCall("user32.dll", "bool", "EnumDisplayMonitors", "handle", 0, "ptr", 0, _
+                           "ptr", DllCallbackGetPtr($hCallback), "lparam", DllStructGetPtr($tData))
+    DllCallbackFree($hCallback)
+    If @error Then
+        _LogWarning("Monitor-Handles nicht zuordenbar - die DPI-Erkennung nutzt die Heuristik")
+        Return
+    EndIf
+    If Not $aEnum[0] Then
+        _LogWarning("Monitor-Handles nicht zuordenbar - die DPI-Erkennung nutzt die Heuristik")
+        Return
+    EndIf
+
+    Local $iCount = DllStructGetData($tData, "Count")
+    ReDim $g_aMonitorHandles[$aMonitors[0][0] + 1]
+
+    For $i = 1 To $iCount
+        Local $hMonitor = DllStructGetData($tData, "Monitors", $i)
+
+        Local $tMonitorInfo = DllStructCreate("dword Size;int Left;int Top;int Right;int Bottom;int WorkLeft;int WorkTop;int WorkRight;int WorkBottom;dword Flags")
+        DllStructSetData($tMonitorInfo, "Size", DllStructGetSize($tMonitorInfo))
+
+        Local $aResult = DllCall("user32.dll", "bool", "GetMonitorInfo", "handle", $hMonitor, "ptr", DllStructGetPtr($tMonitorInfo))
+        If @error Then ContinueLoop
+        If Not $aResult[0] Then ContinueLoop
+
+        ; Ueber die Position zuordnen, nicht ueber die Groesse: die beiden
+        ; Quellen koennen unterschiedliche Aufloesungen melden (effektive
+        ; DEVMODE-Aufloesung gegen physische GetMonitorInfo-Pixel).
+        Local $iLeft = DllStructGetData($tMonitorInfo, "Left")
+        Local $iTop = DllStructGetData($tMonitorInfo, "Top")
+
+        For $j = 1 To $aMonitors[0][0]
+            If $g_aMonitorHandles[$j] = 0 And _
+               $aMonitors[$j][2] = $iLeft And $aMonitors[$j][3] = $iTop Then
+                $g_aMonitorHandles[$j] = $hMonitor
+                ExitLoop
+            EndIf
+        Next
+    Next
 EndFunc
 
 ; Gibt den physisch rechten Nachbar-Monitor zurück

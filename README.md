@@ -1,4 +1,4 @@
-# GUI-Slider-MultiMonitor
+﻿# GUI-Slider-MultiMonitor
 
 Ein professionelles AutoIt-Tool für intelligente GUI-Navigation zwischen mehreren Monitoren.
 
@@ -12,60 +12,66 @@ Ein professionelles AutoIt-Tool für intelligente GUI-Navigation zwischen mehrer
 - **Windows 11 Style Visualizer**: Real-time Monitor-Layout mit interaktiver Steuerung
 - **Auto-Slide System**: Intelligente Maus-Erkennung mit konfigurierbaren Delays
 - **Perfekte Navigation**: Direkte Pfade mit Ease-In-Out Animation
+- **Hot-Plug**: Monitor an- oder abgesteckt, umsortiert oder in der Auflösung geändert – das Layout wird erkannt und der aktive Monitor neu zugeordnet
+- **DPI-fest**: Per-Monitor-DPI-Awareness, damit Slide-Ziel und sichtbarer Rand auch bei gemischter Skalierung treffen
 - **Umfangreiches Logging**: Debug-Informationen für Troubleshooting
 
 ## 📦 Installation
 
 1. **Download**: Repository klonen oder herunterladen
-2. **Include**: Fügen Sie die notwendigen Dateien in Ihr Projekt ein:
+2. **Include**: Binden Sie die Wrapper-UDF in Ihr Projekt ein:
    ```autoit
-   #include "src/includes/globals.au3"
+   #include "SliderSystem.au3"
    ```
-   
-   **Alternative**: Für eine vereinfachte Nutzung können Sie auch die fertige UDF verwenden:
-   ```autoit
-   #include "SliderSystem.au3"  ; Wrapper-UDF mit vereinfachten Funktionsnamen
-   ```
+   Alternativ können Sie das eigenständige Hauptprogramm direkt über [src/main.au3](src/main.au3) starten.
+
+   Die Wrapper-UDF lädt alle Module aus `src/` und stellt die öffentliche
+   `_SliderSystem_*`-API bereit. Ein direkter Include einzelner Module ist
+   möglich, erfordert aber `src/includes/GlobalVars.au3`,
+   `src/includes/Constants.au3` und die benötigten Module in korrekter
+   Reihenfolge.
 
 ## ⚡ Schnellstart
 
 ```autoit
 #include <GUIConstantsEx.au3>
-#include "src/includes/globals.au3"
+#include "SliderSystem.au3"
 
 ; Ihr GUI erstellen
 Local $hGUI = GUICreate("Mein Programm", 400, 300)
-Local $btnSlideLeft = GUICtrlCreateButton("← Links", 10, 10, 60, 30)
+Local $btnSlideLeft = GUICtrlCreateButton("<- Links", 10, 10, 60, 30)
 GUISetState(@SW_SHOW, $hGUI)
 
-; Slider-System aktivieren
-_InitGUI($hGUI)
-_SetSliderMode($SLIDER_MODE_CONTINUOUS)
-_SetAutoSlideActive(True)
+; Slider-System initialisieren und konfigurieren
+_SliderSystem_Init($hGUI)
+_SliderSystem_SetMode($SLIDER_MODE_CONTINUOUS)
+_SliderSystem_EnableAutoSlideIn(True, 250)
 
 ; Event-Loop
 While 1
     Local $msg = GUIGetMsg()
-    
+
     Switch $msg
         Case $GUI_EVENT_CLOSE
             ExitLoop
         Case $btnSlideLeft
-            _SlideLeft()
+            _SliderSystem_SlideLeft()
     EndSwitch
-    
+
     Sleep(10)
 WEnd
 
 ; Cleanup
-_CleanupGUI()
+_SliderSystem_Cleanup()
 ```
+
+Ein vollständiges OnEvent-Beispiel finden Sie in [examples/simple-example-onevent.au3](examples/simple-example-onevent.au3).
 
 ## 🎛️ Slider-Modi
 
 ### **Continuous Mode** (EMPFOHLEN) ⭐
 ```autoit
-_SetSliderMode($SLIDER_MODE_CONTINUOUS)
+_SliderSystem_SetMode($SLIDER_MODE_CONTINUOUS)
 ```
 - Intelligente Navigation zu entferntesten Monitoren
 - Perfekte Verfahrwege mit Versatz-Berücksichtigung
@@ -74,21 +80,21 @@ _SetSliderMode($SLIDER_MODE_CONTINUOUS)
 
 ### **Direct Mode**
 ```autoit
-_SetSliderMode($SLIDER_MODE_DIRECT)
+_SliderSystem_SetMode($SLIDER_MODE_DIRECT)
 ```
 - Ignoriert Nachbar-Monitore
 - Fährt sofort am aktuellen Monitor raus
 
 ### **Classic Mode**
 ```autoit
-_SetSliderMode($SLIDER_MODE_CLASSIC)
+_SliderSystem_SetMode($SLIDER_MODE_CLASSIC)
 ```
 - Zwei-Klick-System
 - 1. Klick = Monitor wechseln, 2. Klick = Slide OUT
 
 ### **Standard Mode**
 ```autoit
-_SetSliderMode($SLIDER_MODE_STANDARD)
+_SliderSystem_SetMode($SLIDER_MODE_STANDARD)
 ```
 - Original-Verhalten
 - Monitor-Wechsel bei Nachbarn, sonst Slide OUT
@@ -96,24 +102,30 @@ _SetSliderMode($SLIDER_MODE_STANDARD)
 ## 📋 Funktionsreferenz
 
 ### Initialisierung
-- `_InitGUI($hGUI)` - Initialisiert das System für ein GUI
-- `_CleanupGUI()` - Bereinigt das System
+- `_SliderSystem_Init($hGUI)` - Initialisiert das System für ein GUI
+- `_SliderSystem_Cleanup()` - Bereinigt das System
 
 ### Konfiguration
-- `_SetSliderMode($sMode)` - Setzt den Slider-Modus
-- `_SetAutoSlideActive($bEnable)` - Auto-Slide aktivieren
+- `_SliderSystem_SetMode($sMode)` - Setzt den Slider-Modus (`$SLIDER_MODE_STANDARD`, `$SLIDER_MODE_CLASSIC`, `$SLIDER_MODE_DIRECT`, `$SLIDER_MODE_CONTINUOUS`)
+- `_SliderSystem_EnableAutoSlideIn($bEnable = True, $iDelay = 250)` - Auto-Slide aktivieren
+- `_SliderSystem_EnableVisualizer($bEnable = True)` - Windows 11 Visualizer ein-/ausschalten
+- `_SliderSystem_ShowConfig()` - Konfigurationsfenster anzeigen
 
 ### Slide-Funktionen
-- `_SlideLeft()` - Slide nach links
-- `_SlideRight()` - Slide nach rechts
-- `_SlideUp()` - Slide nach oben
-- `_SlideDown()` - Slide nach unten
+- `_SliderSystem_SlideLeft()` - Slide nach links
+- `_SliderSystem_SlideRight()` - Slide nach rechts
+- `_SliderSystem_SlideUp()` - Slide nach oben
+- `_SliderSystem_SlideDown()` - Slide nach unten
 
 ### Info-Funktionen
-- `_GetCurrentMonitor()` - Aktuelle Monitor-Nummer
-- `_IsWindowOut()` - Prüft ob ausgefahren
-- `_GetSlidePosition()` - Aktuelle Position
-- `_GetCurrentSliderMode()` - Aktueller Modus
+- `_SliderSystem_GetCurrentMonitor()` - Aktuelle Monitor-Nummer
+- `_SliderSystem_IsSlideOut()` - Prüft ob ausgefahren
+- `_SliderSystem_GetSlidePosition()` - Aktuelle Position
+- `_SliderSystem_GetMode()` - Aktueller Modus
+
+### Display-Umgebung
+- `_SliderSystem_RefreshMonitors()` - Prüft auf eine geänderte Monitor-Konfiguration
+- `_InitDpiAwareness()` - Setzt die DPI-Awareness des Prozesses (optional für Hosts)
 
 ## 💡 Beispiele
 
@@ -124,11 +136,11 @@ HotKeySet("!{LEFT}", "_MySlideLeft")   ; Alt+Links
 HotKeySet("!{RIGHT}", "_MySlideRight") ; Alt+Rechts
 
 Func _MySlideLeft()
-    _SlideLeft()
+    _SliderSystem_SlideLeft()
 EndFunc
 
 Func _MySlideRight()
-    _SlideRight()
+    _SliderSystem_SlideRight()
 EndFunc
 ```
 
@@ -138,8 +150,8 @@ EndFunc
 Local $lblStatus = GUICtrlCreateLabel("", 10, 250, 380, 20)
 
 ; In Event-Loop aktualisieren
-Local $sStatus = "Monitor: " & _GetCurrentMonitor() & " | "
-$sStatus &= "Status: " & (_IsWindowOut() ? "OUT" : "IN")
+Local $sStatus = "Monitor: " & _SliderSystem_GetCurrentMonitor() & " | "
+$sStatus &= "Status: " & (_SliderSystem_IsSlideOut() ? "OUT" : "IN")
 GUICtrlSetData($lblStatus, $sStatus)
 ```
 
@@ -150,6 +162,47 @@ GUICtrlSetData($lblStatus, $sStatus)
 - **DPI-Skalierungs-Unterstützung** (100%, 125%, 150%, 175%, 200%)
 - **Physisches Mapping** für korrekte Navigation
 - **Hot-Plug Support** für Monitor-Änderungen
+
+## 🖥️ DPI und gemischte Skalierung
+
+Windows liefert je nach DPI-Awareness des Prozesses unterschiedliche
+Koordinaten: `GetMonitorInfo` meldet physische Pixel, während `WinGetPos` und
+`MouseGetPos` in einem DPI-unaware Prozess virtualisierte Werte liefern. Ein
+Direktvergleich landet dann um genau den Skalierungsfaktor daneben – das
+Slide-Ziel verfehlt und der sichtbare Rand ist nicht mehr treffbar.
+
+Die Anwendung setzt deshalb vor der ersten Koordinate
+`PER_MONITOR_AWARE_V2` (Fallback: `PER_MONITOR`, dann `SYSTEM`). Für die
+eingebettete UDF gilt: die Awareness des Host-Prozesses wird **nicht**
+umgestellt – das würde das Layout des Hosts verändern. Stattdessen meldet
+`_SliderSystem_Init()` einen DPI-unaware Host, und die Monitor-Rechtecke
+werden in den Koordinatenraum der Fenster-APIs umgerechnet.
+
+Wer die UDF in einen eigenen DPI-unaware Host einbindet, kann die Awareness
+vor der Initialisierung selbst setzen:
+
+```autoit
+#include "SliderSystem.au3"
+
+_InitDpiAwareness()   ; optional: setzt PER_MONITOR_AWARE_V2
+_SliderSystem_Init($hGUI)
+```
+
+### Monitor-Änderungen zur Laufzeit
+
+Wird ein Monitor an- oder abgesteckt, verschoben oder in der Auflösung
+geändert, erkennt das System die Änderung über `WM_DISPLAYCHANGE` und
+zusätzlich über einen Abgleich der Layout-Signatur in der Hauptschleife.
+Der aktive Monitor wird am identischen Rechteck wiedererkannt, sonst über
+die Fensterposition, sonst über den primären Monitor. Liegt das Fenster
+danach ausserhalb des sichtbaren Bereichs, wird es zurückgeholt.
+
+Für eigene Host-Anwendungen:
+
+```autoit
+; einmal pro Sekunde aufrufen
+_SliderSystem_RefreshMonitors()
+```
 
 ## 🎨 Windows 11 Style Visualizer
 
@@ -162,22 +215,28 @@ GUICtrlSetData($lblStatus, $sStatus)
 ## 📁 Datei-Struktur
 
 ```
-GUI-Slider-MultiMonitor/
-├── SliderSystem.au3                    # Wrapper-UDF (alternative vereinfachte Nutzung)
+AutoIt-GUI-Slider-MultiMonitor/
+├── SliderSystem.au3                    # Öffentliche Wrapper-UDF (_SliderSystem_*)
+├── examples/
+│   └── simple-example-onevent.au3      # Vollständiges OnEvent-Beispiel
+├── scripts/
+│   └── check_public_hygiene.py         # Zero-Leak Hygiene-Check
 ├── src/
-│   ├── main.au3                        # Haupteinstiegspunkt
+│   ├── main.au3                        # Haupteinstiegspunkt der Anwendung
 │   ├── includes/
 │   │   ├── Constants.au3               # System-Konstanten
 │   │   ├── GlobalVars.au3              # Globale Variablen
-│   │   ├── Settings.au3                # Einstellungsverwaltung
-│   │   └── globals.au3                 # Wrapper für Includes
+│   │   └── Settings.au3                # Einstellungsverwaltung (INI)
 │   ├── modules/
+│   │   ├── AutoSlideMode.au3           # Auto-Slide (Maus-Erkennung, Delays)
 │   │   ├── ConfigManager.au3           # Konfigurationsverwaltung
-│   │   ├── GUIControl.au3              # Haupt-GUI und Events
-│   │   ├── Logging.au3                 # Logging-System
-│   │   ├── MonitorDetection.au3        # Monitor-Erkennung
-│   │   ├── SliderLogic.au3             # Kern-Sliding-Logik
-│   │   └── Visualization.au3           # Windows 11 Visualizer
+│   │   ├── GUIControl.au3              # Haupt-GUI, Events, Hotkeys, Slider-Modi
+│   │   ├── Logging.au3                 # Logging-System mit Rotation
+│   │   ├── MonitorDetection.au3        # Monitor-Erkennung, DEVMODE, Geometrie
+│   │   ├── SliderLogic.au3             # Kern-Sliding-Logik und Animation
+│   │   ├── Visualization.au3           # Visualizer-Steuerung (Init/Update/Close)
+│   │   ├── VisualizationLayout.au3     # Visualizer-Geometrie, DPI, Hit-Test
+│   │   └── VisualizationDraw.au3       # GDI+-Zeichenroutinen
 │   └── config/
 │       └── settings.ini.example        # Beispiel-Konfiguration
 ├── docs/
@@ -186,9 +245,19 @@ GUI-Slider-MultiMonitor/
 │   ├── Ansicht1.jpg                    # Screenshot
 │   └── weitere Dokumentationen...
 └── tests/
+    ├── run_checks.py                   # Führt alle Offline-Checks aus
+    ├── tools/
+    │   ├── au3_parser.py               # AutoIt-Parser (Includes, Funktionen)
+    │   ├── au3_rules.py                # Regeln des statischen Analyzers
+    │   ├── au3_static_analyzer.py      # CLI des statischen Analyzers
+    │   ├── geometry_model.py           # Referenzmodell der Koordinaten-Mathematik
+    │   ├── test_geometry.py            # DEVMODE-/Slide-Geometrie-Tests
+    │   ├── test_geometry_model.py      # Tests des Referenzmodells
+    │   └── test_source_guards.py       # Source-Guards + Analyzer-Selbsttests
     ├── debug_monitors.au3              # Monitor-Debug-Tool
-    ├── test_monitor_detection.au3      # Monitor-Tests
-    └── test_auto_slide.au3             # Auto-Slide Tests
+    ├── test_auto_slide.au3             # Auto-Slide Tests
+    ├── test_monitor_debug.au3          # Monitor-Debug-Tests
+    └── test_monitor_detection.au3      # Monitor-Tests
 ```
 
 ## ✅ Status: PRODUCTION READY
@@ -200,10 +269,45 @@ GUI-Slider-MultiMonitor/
 
 ## 🧪 Testen
 
-```autoit
-; Monitor-Tests durchführen
-tests\test_monitor_detection.au3
+### Offline-Checks (ohne AutoIt, deterministisch)
+
+Voraussetzung: Python 3.10+ — sonst nichts. Kein Netzwerk, kein Windows nötig.
+
+```bash
+python tests/run_checks.py
 ```
+
+Der Runner führt aus:
+
+| Check | Prüft |
+| --- | --- |
+| `tests/tools/au3_static_analyzer.py` | UTF-8-BOM-Pflicht, Include-Auflösung, `#include-once`, Block-Balance, doppelte/undefinierte Funktionen, nicht deklarierte Variablen, DllCall-Out-Parameter, GDI+-Dispose-Bilanz, Secret-/PII-Muster, Build-Artefakte |
+| `tests/tools/test_geometry.py` | DEVMODEW-Layout (220 Bytes, Offset 76, signierte `dmPosition`), Slide-Out-Geometrie |
+| `tests/tools/test_geometry_model.py` | Hit-Test, Nachbar-Erkennung, virtuelle Desktop-Grenzen, Monitor-Reihenfolge, Clamping — auch für Layouts mit negativen X/Y-Koordinaten |
+| `tests/tools/test_source_guards.py` | Quell-Guards (Monitor-Index-Bounds, DPI-Out-Parameter, sichtbarer Rand) und Selbsttests der Analyzer-Regeln |
+| `AU3Check` | Nur wenn AutoIt installiert ist; wird sonst automatisch übersprungen |
+
+Exit-Code 0 = alle Checks grün.
+
+Die Suite läuft in CI bei jedem Pull Request und bei Pushes auf `main`
+(Workflow `Offline Checks`); der Zero-Leak-Check läuft separat im Workflow
+`Public Hygiene Gate`.
+
+### Interaktive Tests (Windows + AutoIt)
+
+```bash
+tests\test_monitor_detection.au3   # Monitor-Erkennung auf echter Hardware
+tests\test_monitor_debug.au3       # Vergleich der Erkennungsmethoden
+tests\test_auto_slide.au3          # Auto-Slide-Verhalten
+```
+
+### Warum Offline-Tests?
+
+AutoIt ruft WinAPI auf und ist ohne Windows nicht ausführbar. Die kritischen
+Fehlerklassen dieses Projekts sind aber rein geometrisch bzw. strukturell:
+negative Monitor-Koordinaten, Off-by-one in der Clamp-Logik, nicht
+freigegebene GDI+-Handles, fehlendes UTF-8-BOM. Genau diese prüft die Suite
+deterministisch und ohne Hardware.
 
 ## 🤝 Beitragen
 

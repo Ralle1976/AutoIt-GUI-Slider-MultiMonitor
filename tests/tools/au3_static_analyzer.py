@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Deterministic offline static analyzer for the AutoIt3 sources.
+
+Runs completely offline (no network, no AutoIt installation required) and
+checks what actually breaks this project:
+
+* encoding      - AutoIt reads files without a UTF-8 BOM as ANSI, which turns
+                  umlauts and box-drawing characters into mojibake
+* includes      - every relative #include must resolve, every included module
+                  must be guarded by #include-once, no module may be included
+                  twice within the same file
+* blocks        - Func/If/While/For/Switch/With must be balanced
+* symbols       - per program (resolved include graph): no duplicate functions,
+                  no calls to helpers that are never defined
+* variables     - no reads of variables that are never declared in that program
+* short-circuit - AutoIt does not short-circuit And/Or, so array indexing must
+                  never be combined with IsArray()/@error in one condition
+* dllcall       - by-reference DllCall parameters must be variables
+* gdi           - every GDI+ object created in a function is disposed there
+* regressions   - guards for the bugs fixed in this hardening pass
+* display env   - DPI awareness and runtime monitor layout changes
+* hygiene       - no build artifacts, secrets, local user paths or PII
+
+Exit code 0 means every ERROR-level check passed.
+
+Parsing lives in au3_parser.py, the rules in au3_rules.py, the geometry model
+in geometry_model.py.
+"""
+
+from __future__ import annotations
+
+import sys
+
+from au3_parser import build_programs, load_files
+from au3_rules import (
+    check_blocks, check_devinfo, check_dllcall_byref, check_duplicate_includes,
+    check_dpi_awareness, check_encoding, check_file_sizes, check_gdi_balance,
+    check_hygiene, check_includes, check_monitor_change, check_regressions,
+    check_short_circuit, check_symbols, check_variables,
+)
+
+
+def main() -> int:
+    files, issues, by_rel = load_files()
+    if not files:
+        print("no .au3 files found - wrong working directory?")
+        return 1
+
+    programs = build_programs(files, by_rel)
+
+    issues += check_encoding(files)
+    issues += check_includes(files, by_rel)
+    issues += check_duplicate_includes(files)
+    for au3 in files:
+        issues += check_blocks(au3)
+    issues += check_symbols(programs, by_rel)
+    issues += check_variables(programs, by_rel)
+    issues += check_short_circuit(files)
+    issues += check_dllcall_byref(files)
+    issues += check_gdi_balance(files)
+    issues += check_devinfo(files, by_rel)
+    issues += check_regressions(files, by_rel)
+    issues += check_dpi_awareness(files, by_rel)
+    issues += check_monitor_change(files, by_rel)
+    issues += check_hygiene(files)
+    issues += check_file_sizes(files)
+
+    errors = [issue for issue in issues if issue.level == "ERROR"]
+    warnings = [issue for issue in issues if issue.level == "WARN"]
+
+    for issue in errors + warnings:
+        print(issue.render())
+
+    print()
+    print(f"analyzed {len(files)} AutoIt files in {len(programs)} programs")
+    print(f"errors: {len(errors)}  warnings: {len(warnings)}")
+    if errors:
+        print("RESULT: FAIL")
+        return 1
+    print("RESULT: PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
