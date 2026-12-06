@@ -1,0 +1,87 @@
+﻿#cs ----------------------------------------------------------------------------
+ Probe: what a window does when it moves to a monitor with another scaling
+
+ The windows of the app carry their sizes in units of 100 % display scaling
+ and grow with _ScaleGui(), which reads the scaling of the screen once for
+ the whole process. The visualizer instead follows the DPI of its monitor.
+ On a desk with two scalings the two disagree, and the README names that as
+ a known gap.
+
+ This probe measures what Windows and AutoIt really do: it puts a window with
+ a 16 point font on every monitor of the desk and reports the size of the
+ window, its own DPI, the size of its label and the height of the text in
+ it. The numbers decide how the app has to scale - nothing here is assumed.
+
+ It prints [info] lines and makes no claim.
+#ce ----------------------------------------------------------------------------
+
+#include "../src/includes/GlobalVars.au3"
+#include "../src/includes/Constants.au3"
+#include "../src/modules/MonitorDetection.au3"
+#include "../src/modules/DpiAwareness.au3"
+#include "control_text.au3"
+
+; The DPI Windows gives the window itself. 0 when the API is missing.
+Func _WindowDpi($hWnd)
+    Local $aDpi = DllCall("user32.dll", "uint", "GetDpiForWindow", "hwnd", $hWnd)
+    If @error Then Return 0
+    Return $aDpi[0]
+EndFunc
+
+ConsoleWrite("=== Probe: a window on monitors with different scaling ===" & @CRLF)
+
+Local $iMode = _InitDpiAwareness()
+Local $aMonitors = _GetMonitors()
+ConsoleWrite("awareness=" & _GetDpiAwarenessName($iMode) & " monitors=" & $aMonitors[0][0] & _
+             " screen scale=" & _GetGuiScale() & @CRLF)
+
+; The window of the probe: 400 x 300 pixel, a label in a 16 point font
+Local $hGUI = GUICreate("probe", 400, 300, 0, 0, BitOR($WS_POPUP, $WS_BORDER), $WS_EX_TOOLWINDOW)
+Local $lbl = GUICtrlCreateLabel("Multi-Monitor Slider", 10, 10, 380, 30)
+GUICtrlSetFont($lbl, 16, 800, 0, "Arial")
+GUISetState(@SW_SHOW, $hGUI)
+Sleep(400)
+
+For $i = 1 To $aMonitors[0][0]
+    Local $iLeft = $g_aMonitors[$i][2]
+    Local $iTop = $g_aMonitors[$i][3]
+    Local $iWidth = $g_aMonitors[$i][0]
+    Local $iHeight = $g_aMonitors[$i][1]
+
+    ; The middle of the monitor
+    WinMove($hGUI, "", $iLeft + Int($iWidth / 2) - 200, $iTop + Int($iHeight / 2) - 150)
+    Sleep(800)
+
+    Local $aPos = WinGetPos($hGUI)
+    Local $aRect = ControlGetPos($lbl)
+    Local $iTextWidth = 0
+    Local $iTextHeight = 0
+    Local $bMeasured = _ControlTextSize($lbl, "Multi-Monitor Slider", $iTextWidth, $iTextHeight)
+
+    ConsoleWrite("monitor " & $i & ": " & $iWidth & "x" & $iHeight & _
+                 " at " & $iLeft & "," & $iTop & _
+                 " monitordpi=" & _GetMonitorDpi($i) & _
+                 " windowdpi=" & _WindowDpi($hGUI) & _
+                 " window=" & $aPos[2] & "x" & $aPos[3] & _
+                 " label=" & $aRect[2] & "x" & $aRect[3] & _
+                 " text=" & $iTextWidth & "x" & $iTextHeight & _
+                 " measured=" & $bMeasured & @CRLF)
+Next
+
+; The same window, created on the monitor with the smallest scaling: does it
+; come out in the size of that monitor?
+Local $iSmallest = 0
+Local $fSmallest = 0
+For $i = 1 To $aMonitors[0][0]
+    Local $iDpi = _GetMonitorDpi($i)
+    If $iDpi > 0 Then
+        If $iSmallest = 0 Or $iDpi < $fSmallest Then
+            $iSmallest = $i
+            $fSmallest = $iDpi
+        EndIf
+    EndIf
+Next
+ConsoleWrite("monitor with the smallest scaling: " & $iSmallest & " at " & $fSmallest & " dpi" & @CRLF)
+
+GUIDelete($hGUI)
+ConsoleWrite("=== Probe done ===" & @CRLF)
