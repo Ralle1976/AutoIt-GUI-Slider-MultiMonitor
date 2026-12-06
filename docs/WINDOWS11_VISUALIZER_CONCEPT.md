@@ -1,5 +1,11 @@
 # Windows 11 Style Visualizer - Verbesserungskonzept
 
+> Entwurf vom Anfang des Visualizers. Umgesetzt - und aktuell beschrieben - ist
+> er in [WINDOWS11_VISUALIZER_IMPLEMENTATION.md](WINDOWS11_VISUALIZER_IMPLEMENTATION.md).
+> Zwei Punkte weichen ab: Die Nummer eines Monitors steht oben links in seinem
+> Rechteck statt in der Mitte, wo sie unter dem Marker eines zentrierten
+> Fensters lag. Und das Panel trägt die Anzeigeskalierung des Monitors.
+
 ## Analyse: Windows 11 vs. Aktueller Visualizer
 
 ### Windows 11 Anzeigeeinstellungen zeigt:

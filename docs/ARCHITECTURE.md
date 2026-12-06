@@ -78,25 +78,39 @@ Das GUI-Slider-MultiMonitor System basiert auf einer modularen Architektur mit k
 
 #### Visualisierung (3 Module)
 Die Visualisierung ist bewusst getrennt, damit Geometrie, Zeichnen und
-Lebenszyklus unabhängig testbar bleiben:
+Lebenszyklus unabhängig testbar bleiben. Alles rechnet in den Einheiten eines
+festen Layouts von 600 × 400; die Anzeigeskalierung kommt nur über den
+Faktor `$g_fVisFactor` hinein.
 
 - **VisualizationLayout.au3** – Geometrie
   - `_CalculateScale()`, `_CalculateMonitorScaling()`: Skalierung/DPI
-  - `_GetMonitorDrawScale()`: Faktor zwischen Monitor-Rechteck und gezeichneter
-    Größe - im per-monitor-Modus 1,0 (die Rechtecke sind schon physisch), sonst
-    der Skalierungsfaktor, den der Prozess sieht. Geometrie, Beschriftung und
-    Treffer-Test nutzen denselben.
   - `_BuildVisualLayout()`: EIN Layout für Zeichnen **und** Hit-Test - die
-    Monitore in einer lückenlosen Reihe, nach X sortiert, mit der Y-Position
-    aus Windows
+    Monitore so, wie Windows sie anordnet: ein Faktor für alle, eine Lücke
+    bleibt eine Lücke, die Karte liegt mittig
   - `_GetMonitorAtVisualizerPoint()`: Klick-Zuordnung
-  - `_GetMonitorHandle()`: HMONITOR für `GetDpiForMonitor`
+  - `_GetWindowMarkerRect()`, `_GetVisibleSliverRect()`, `_GetParkEdgePoint()`:
+    Rechteck des Slider-Fensters in der Karte, der Rand, der beim Parken
+    sichtbar bleibt, und der Monitor, an dem es parkt
 - **VisualizationDraw.au3** – GDI+
   - `_DrawVisualization()`, `_DrawMonitors()`, `_DrawGUIWindow()`
   - `_GetFontFamily()` / `_ReleaseFontFamily()`: Font-Familie wird genau
     einmal erzeugt und einmal freigegeben (kein Handle-Leak pro Frame)
+  - `_CreateVisualizerFont()`: Schriften in Pixeln statt in Punkt. GDI+ rechnet
+    Punkt über das DPI des Prozesses um - im DPI-aware Prozess war bei 200 %
+    jeder Text doppelt so groß wie sein Platz im Layout
+  - `_GetWindowMarker()`: sagt Zeichnen und Nummer, wo das Slider-Fenster
+    liegt. Die Nummer eines Monitors steht oben links in seinem Rechteck und
+    wird um dieses Rechteck ausgeschnitten (Clip), damit sie nicht durch den
+    halbtransparenten Marker scheint
 - **Visualization.au3** – Steuerung
   - `_InitVisualization()`, `_UpdateVisualization()`, `_CloseVisualization()`
+  - `_GetVisualizerFactor()`: DPI des primären Monitors / 96, geklemmt auf
+    1,0 bis 5,0. `_VisPixels()` und `_VisUnits()` rechnen zwischen den
+    Einheiten des Layouts und den Pixeln des Fensters.
+  - **Warum Faktor**: Fenster, Bild und Schriften wachsen mit der
+    Anzeigeskalierung, eine Welt-Transformation hält das Zeichnen in den
+    Einheiten des Layouts. Die Fensternachrichten der Maus zählen in Pixeln
+    des Fensters; die Handler rechnen sie zurück.
   - Fensternachrichten (`WM_LBUTTONDOWN`, `WM_MOUSEMOVE`, `WM_MOUSELEAVE`)
 
 #### DpiAwareness.au3
@@ -135,6 +149,28 @@ Lebenszyklus unabhängig testbar bleiben:
   Virtual-Display-Treiber).
 - **Ein Eigentümer**: Die Monitor-Geometrie pflegt dieses Modul. Der
   Visualizer zeichnet sie nur.
+
+#### CloseRequest.au3
+- **Zweck**: Die App beenden, wenn ein anderes Programm sie um Schließen
+  bittet (`WinClose()`, `taskkill` ohne `/F`, Abmelden) – und die ESC-Taste
+  trotzdem fernhalten
+- **Hauptfunktionen**:
+  - `_RegisterCloseRequestHandler()`: registriert den Handler für `WM_CLOSE`
+  - `_OnCloseRequest()`: merkt den Wunsch für das Hauptfenster und kehrt
+    sofort zurück
+  - `_CloseRequested()`: fragt den Wunsch ab und erledigt ihn – Aufruf in
+    der Hauptschleife, die dann `_OnClose()` ruft
+- **Warum ein eigener Weg**: `Opt("GUICloseOnESC", 0)` in `main.au3` wirkt
+  weiter als auf die ESC-Taste: AutoIt reicht dann auch `WM_CLOSE` nicht
+  mehr als `$GUI_EVENT_CLOSE` weiter. Gemessen auf dem Gate, als Skript und
+  kompiliert: Mit der Option endet die App auf `WM_CLOSE` nicht, mit dem
+  Standard der Option schon; `SC_CLOSE` (Alt+F4) beendet sie in beiden
+  Fällen. Der registrierte Handler schließt die Lücke, ohne die Option
+  aufzugeben. Beendet wird aus der Hauptschleife, nicht aus dem
+  Nachrichtenhandler heraus.
+- **Geprüft durch**: `tests/exe_smoke.au3` lässt je eine frisch gestartete
+  Kopie mit `WM_CLOSE` und mit `SC_CLOSE` enden und verlangt Exit-Code 0
+  sowie genau einen Lauf der Schließen-Routine im Log.
 
 #### MonitorDetection.au3 – DEVMODEW
 `_DevModeStruct()` bildet `DEVMODEW` exakt ab (220 Bytes unter x64).

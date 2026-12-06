@@ -13,7 +13,7 @@ Ein professionelles AutoIt-Tool für intelligente GUI-Navigation zwischen mehrer
 - **Auto-Slide System**: Intelligente Maus-Erkennung mit konfigurierbaren Delays
 - **Perfekte Navigation**: Direkte Pfade mit Ease-In-Out Animation
 - **Hot-Plug**: Monitor an- oder abgesteckt, umsortiert oder in der Auflösung geändert – das Layout wird erkannt und der aktive Monitor neu zugeordnet
-- **DPI-fest**: Per-Monitor-DPI-Awareness, damit Slide-Ziel und sichtbarer Rand auch bei gemischter Skalierung treffen
+- **DPI-fest**: Per-Monitor-DPI-Awareness, damit Slide-Ziel und sichtbarer Rand auch bei gemischter Skalierung treffen; der Visualizer wächst mit der Anzeigeskalierung, ohne dass ein Text aus seiner Zeile läuft
 - **Parken bleibt Parken**: Ein ausgefahrenes Fenster bleibt liegen, bis es wieder eingefahren wird – und kehrt dann an die Position vor dem Ausfahren zurück
 - **Umfangreiches Logging**: Debug-Informationen für Troubleshooting
 
@@ -207,12 +207,17 @@ _SliderSystem_Init($hGUI)
 Die Skalierung je Monitor liest das Programm unter Windows 8.1 und neuer mit
 `GetDpiForMonitor`; fehlt die Schnittstelle, greift eine Heuristik über die
 Auflösung. Im Visualizer steht die Skalierung nur in der Beschriftung - die
-Rechtecke stehen im Verhältnis der Auflösungen. Zwei Grenzen sind bekannt: In
-einem system-aware Prozess meldet die Schnittstelle für jeden Monitor die
-System-DPI, die Beschriftung stimmt dort nur für Monitore mit der
-System-Skalierung. Und die Rechtecke erscheinen in einer lückenlosen Reihe:
-Reihenfolge und Höhenversatz stimmen, horizontale Lücken und
-übereinanderliegende Monitore werden nicht original dargestellt.
+Rechtecke stehen im Verhältnis der Auflösungen, in der Anordnung von Windows.
+Eine Grenze ist bekannt: In einem system-aware Prozess meldet die Schnittstelle
+für jeden Monitor die System-DPI, die Beschriftung stimmt dort nur für Monitore
+mit der System-Skalierung.
+
+Der Visualizer selbst rechnet in einem festen Layout von 600 × 400 Einheiten.
+Fenster, Bild und Schriften tragen die Anzeigeskalierung des primären Monitors,
+eine Welt-Transformation hält das Zeichnen in den Einheiten des Layouts: Bei
+200 % misst das Fenster 1200 × 800 Pixel, und die Texte passen in ihre Zeilen
+wie bei 100 %. In Punkt angelegt hätte GDI+ sie über das DPI des Prozesses
+verdoppelt - der Titel lief oben über, die Legende unten weg.
 
 ### Monitor-Änderungen zur Laufzeit
 
@@ -257,13 +262,36 @@ beendet wird:
 Ein Host, der die UDF einbindet, holt ein geparktes Fenster mit
 `_SliderSystem_SlideIn()` zurück.
 
+## 📌 Tray-Menü der App
+
+Das Hauptfenster der App hat keinen Schließen-Button - beendet wird sie über
+das Tray-Menü:
+
+| Eintrag | Wirkung |
+| --- | --- |
+| Anzeigen / Verstecken | Hauptfenster zeigen bzw. verstecken |
+| Zentrieren | Hauptfenster auf seinem Monitor zentrieren |
+| GUI wiederherstellen (Alt+Ende) | Ein geparktes oder verschwundenes Fenster zurückholen |
+| Konfiguration öffnen | Die Konfigurationsdatei im Standard-Editor öffnen |
+| Über... | Version, erkannte Monitore und Hotkeys zeigen |
+| Beenden | Position speichern, wenn aktiviert, und die App beenden |
+
+Die Einträge wirken über `Opt("TrayOnEventMode", 1)`. Bis Version 2.0 fehlte
+dieser Modus: Kein Klick auf einen Tray-Eintrag erreichte das Programm, auch
+"Beenden" nicht. Die Analyzer-Regel `TRAY001` meldet jetzt jedes Programm,
+das Tray-Einträge anlegt, ohne den Modus zu setzen oder `TrayGetMsg()`
+zu fragen.
+
 ## 🎨 Windows 11 Style Visualizer
 
-- **Real-time Monitor-Darstellung** in der Reihenfolge der Monitore, mit ihrem Höhenversatz
-- **GUI-Status-Visualisierung** (Orange=ausgefahren, Grün=eingefahren)
-- **Interaktive Steuerung** (Klick auf Monitor wechselt dorthin)
-- **Info-Button** für System-Informationen
-- **Sichtbare Bereiche** (8-Pixel Edge-Detection)
+- **Die Karte** zeigt die Monitore in der Anordnung von Windows - Lücken, Stapel und negative Koordinaten bleiben erhalten
+- **Der Marker des Slider-Fensters** zeigt, wo das Fenster liegt: grün umrandet im Monitor, ausgefahren orange an der Parkkante, mit gelbem Streifen für den Rand, der sichtbar bleibt
+- **Nummer, Auflösung und Skalierung** jedes Monitors: die Nummer groß in der Ecke ihres Rechtecks, das Übrige in der Legende darunter
+- **Interaktive Steuerung**: Klick auf einen Monitor wechselt dorthin, die Maus hebt einen Monitor hervor
+- **Info-Button** für die Daten, mit denen der Slider arbeitet
+- **Stimmig bei jeder Anzeigeskalierung**: Fenster und Schriften wachsen mit dem Monitor
+
+Bilder des gezeichneten Panels liegen in [docs/screenshots/](docs/screenshots/), geschrieben vom Proof unter [tests/capture_proof.au3](tests/capture_proof.au3). Was der Visualizer zeichnet und warum, steht in [docs/WINDOWS11_VISUALIZER_IMPLEMENTATION.md](docs/WINDOWS11_VISUALIZER_IMPLEMENTATION.md).
 
 ## 📁 Datei-Struktur
 
@@ -286,6 +314,7 @@ AutoIt-GUI-Slider-MultiMonitor/
 │   │   ├── DpiAwareness.au3            # Per-Monitor-DPI-Awareness
 │   │   ├── MonitorChange.au3           # Runtime-Erkennung von Monitor-Änderungen
 │   │   ├── ConfigManager.au3           # Konfigurationsverwaltung
+│   │   ├── CloseRequest.au3            # Beenden, wenn ein anderes Programm um Schließen bittet (WM_CLOSE)
 │   │   ├── GUIControl.au3              # Haupt-GUI, Events, Hotkeys, Slider-Modi
 │   │   ├── Logging.au3                 # Logging-System mit Rotation
 │   │   ├── MonitorDetection.au3        # Monitor-Erkennung, DEVMODE, Geometrie
@@ -302,10 +331,18 @@ AutoIt-GUI-Slider-MultiMonitor/
 │   ├── SPEC_WALL.md                    # Meilenstein-Spezifikation und EGM-Audit
 │   ├── ACCEPTANCE_TESTS.md             # Abnahmetests für die manuelle Prüfung
 │   ├── PROJECT_STATUS_FINAL.md         # Finaler Projektstatus
+│   ├── WINDOWS11_VISUALIZER_IMPLEMENTATION.md  # Was der Visualizer zeichnet und warum
 │   ├── Ansicht1.jpg                    # Screenshot
+│   ├── screenshots/                    # Vom Proof geschriebene Bilder des Visualizers
 │   └── weitere Dokumentationen...
 └── tests/
     ├── assert.au3                      # Test-Harness der AutoIt-Testskripte
+    ├── capture_proof.au3               # Visueller Proof: zehn Desk-Layouts, drei davon bei 200 % (render), oder der echte Desk (live)
+    ├── proof_text.au3                  # Misst die Texte des Visualizers gegen ihre Zeilen
+    ├── proof_pixels.au3                # Liest den Backbuffer des Visualizers Pixel für Pixel
+    ├── exe_smoke.au3                   # Smoke der kompilierten App: Start, Parken per Klick, Schließen von außen
+    ├── smoke_tools.au3                 # Helfer des Smokes: Prozesse, Fenster, Klicks, Schließwünsche
+    ├── smoke_capture.au3               # Schreibt die Fenster der App als PNG (PrintWindow)
     ├── run_checks.py                   # Führt alle Offline-Checks aus
     ├── debug_monitors.au3              # Monitor-Debug-Tool
     ├── test_auto_slide.au3             # Auto-Slide-Test (öffnet Test-GUI)
@@ -315,22 +352,29 @@ AutoIt-GUI-Slider-MultiMonitor/
     ├── test_slide_geometry.au3         # Park-/Einfahr-Geometrie mit eingespeisten Monitor-Layouts
     ├── test_slide_lifecycle.au3        # Parken und Einfahren mit einem echten Fenster
     ├── test_slider_facade.au3          # Die öffentliche _SliderSystem_*-API
+    ├── test_visual_helpers.au3         # Reine Helfer des Visualizer-Layouts (Legende, Marker)
+    ├── test_visual_layout.au3          # Das gezeichnete Layout: Lücken und Stapel bleiben erhalten
     └── tools/
         ├── au3_parser.py               # AutoIt-Parser (Includes, Funktionen)
         ├── au3_rules.py                # Regeln des statischen Analyzers
         ├── au3_symbol_rules.py         # Symbol- und Deklarationsregeln
         ├── au3_source_guards.py        # Regression-Guards (Monitor-Index, DPI, sichtbarer Rand)
         ├── au3_slide_rules.py          # Guards für Parken/Einfahren und die öffentliche API
+        ├── au3_tray_rule.py            # Guard: Jeder Tray-Eintrag erreicht das Programm (OnEvent-Modus)
         ├── au3_static_analyzer.py      # CLI des statischen Analyzers
         ├── display_env_model.py        # Referenzmodell von DPI-Awareness und Layout-Wechseln
         ├── geometry_model.py           # Referenzmodell der Koordinaten-Mathematik
+        ├── visual_layout_model.py      # Referenzmodell des Visualizer-Layouts
         ├── test_display_env.py         # Tests des DPI-Referenzmodells
         ├── test_geometry.py            # DEVMODE-/Slide-Geometrie-Tests
         ├── test_geometry_model.py      # Tests des Referenzmodells
         ├── test_slide_lifecycle.py     # Parken/Einfahren im Referenzmodell
         ├── test_source_guards.py       # Quell-Guards (Regression-Guards der AutoIt-Quellen)
-        ├── test_analyzer_rules.py       # Selbsttests der Analyzer-Regeln
-        └── test_facade_guards.py       # Selbsttests der Parken/API-Guards
+        ├── test_analyzer_rules.py      # Selbsttests der Analyzer-Regeln
+        ├── test_facade_guards.py       # Selbsttests der Parken/API-Guards
+        ├── test_tray_guard.py          # Selbsttests der Tray-Regel, Tray-Wiring der Quellen
+        ├── test_visual_layout_model.py # Tests des Visualizer-Layout-Modells
+        └── test_visualizer_guards.py   # Quell-Guards des Visualizers (ein Layout für Zeichnen und Klick)
 ```
 
 ## ✅ Status: PRODUCTION READY
@@ -380,7 +424,7 @@ Aut2exe.exe /in src\main.au3 /out GUI-Slider.exe /nopack
 
 | Check | Prüft |
 | --- | --- |
-| `tests/tools/au3_static_analyzer.py` | UTF-8-BOM-Pflicht, Include-Auflösung, `#include-once`, Block-Balance, doppelte/undefinierte Funktionen, nicht deklarierte Variablen, DllCall-Out-Parameter, GDI+-Dispose-Bilanz, Secret-/PII-Muster, Build-Artefakte |
+| `tests/tools/au3_static_analyzer.py` | UTF-8-BOM-Pflicht, Include-Auflösung, `#include-once`, Block-Balance, doppelte/undefinierte Funktionen, nicht deklarierte Variablen, DllCall-Out-Parameter, GDI+-Dispose-Bilanz, Secret-/PII-Muster, Build-Artefakte, Tray-Einträge ohne Event-Modus |
 | `tests/tools/test_geometry.py` | DEVMODEW-Layout (220 Bytes, Offset 76, signierte `dmPosition`), Slide-Out-Geometrie |
 | `tests/tools/test_geometry_model.py` | Hit-Test, Nachbar-Erkennung, virtuelle Desktop-Grenzen, Monitor-Reihenfolge, Clamping — auch für Layouts mit negativen X/Y-Koordinaten |
 | `tests/tools/test_display_env.py` | Referenzmodell zu DPI-Awareness und Layout-Wechseln: Layout-Signatur, Neuzuordnung des aktiven Monitors, Koordinatenraum eines DPI-unaware Prozesses, gemeldete DPI und Zeichnungsfaktor je Awareness |
@@ -388,6 +432,9 @@ Aut2exe.exe /in src\main.au3 /out GUI-Slider.exe /nopack
 | `tests/tools/test_analyzer_rules.py` | Selbsttests der Analyzer-Regeln: Jede Regel meldet eine synthetische Verletzung, korrekten Code nicht |
 | `tests/tools/test_slide_lifecycle.py` | Parkziel, Einfahr-Position und verloren-Regel im Referenzmodell – auch für L-förmige und gestufte Desktops und Fenster über einer Monitor-Naht |
 | `tests/tools/test_facade_guards.py` | Selbsttests der Guards für Parken/Einfahren und die öffentliche API (eine Implementierung, README-Abgleich in beide Richtungen) |
+| `tests/tools/test_visual_layout_model.py` | Referenzmodell des Visualizer-Layouts: ein gemeinsamer Faktor für alle Monitore, die echte Anordnung des Desktops, Hit-Test in Lücken, Marker des Fensters |
+| `tests/tools/test_visualizer_guards.py` | Quell-Guards des Visualizers: ein Layout für Zeichnen und Hit-Test, die echte Anordnung des Desktops, DPI nur als Beschriftung, Schriften in Pixeln, Fenster und Zeichnung im selben Maß, Marker innerhalb seines Monitors, Nummer weicht dem Marker |
+| `tests/tools/test_tray_guard.py` | Selbsttests der Tray-Regel `TRAY001`: Tray-Einträge ohne OnEvent-Modus und ohne `TrayGetMsg()` werden gemeldet; die App und ihr Beispiel setzen den Modus, "Beenden" beendet wie das Schließen des Fensters |
 | `AU3Check` | Nur wenn AutoIt installiert ist; wird sonst automatisch übersprungen |
 
 Exit-Code 0 = alle Checks grün.
@@ -417,6 +464,20 @@ Monitore, vergleicht die DPI des Moduls mit der API und rechnet das Layout des
 Visualizers nach. Die beiden anderen fahren ein echtes Fenster und brauchen
 eine interaktive Sitzung; was die Sitzung nicht kann (minimieren, eine
 Monitor-Naht), melden sie mit `[SKIP]`.
+
+### Visueller Proof des Visualizers
+
+```bash
+tests\capture_proof.au3          # zehn Desk-Layouts aus Synthetic-Daten, drei davon noch einmal bei 200 %
+tests\capture_proof.au3 live     # der echte Desk, das Fenster gefahren über die öffentliche API
+```
+
+Beide Läufe lesen den Backbuffer des Visualizers Pixel für Pixel - die Farbe
+jedes Monitors, der Marker des Fensters, Lücken und Naht -, messen die Texte
+mit den Schriften des Visualizers gegen ihre Zeilen und schreiben die Bilder
+nach `tests/output/proof/`. Der `render`-Lauf gehört zum Komplett-Gate und
+liefert auf jedem Rechner dieselben Bilder. Ein Lauf, in dem eine Prüfung
+nicht stimmt, endet mit Exit-Code 1 und einer `[FAIL]`-Zeile.
 
 ### Warum Offline-Tests?
 

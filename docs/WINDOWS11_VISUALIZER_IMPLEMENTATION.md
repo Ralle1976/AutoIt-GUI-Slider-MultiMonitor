@@ -1,104 +1,78 @@
 # Windows 11 Style Visualizer - Implementierung
 
-## ✅ Was wurde implementiert
+Dieses Blatt beschreibt, was der Visualizer zeichnet und warum es so
+aussieht. Die Einordnung der Module steht in [ARCHITECTURE.md](ARCHITECTURE.md),
+die Bilder des gezeichneten Panels in [screenshots/](screenshots/).
 
-### 1. **Windows 11 Design**
-- Heller Hintergrund (#F3F3F3) wie in Windows 11 Anzeigeeinstellungen
-- Windows Blau (#0078D4) für Monitore
-- Dunkleres Blau (#005A9E) für ausgewählten Monitor
-- Abgerundete Ecken (6px Radius)
-- Leichte Schatten-Effekte
-- Segoe UI Schriftart
+## Was der Visualizer zeigt
 
-### 2. **Große Monitor-Nummern**
-- Genau wie Windows 11: Große weiße Zahlen in der Mitte
-- Dynamische Schriftgröße: 40% der kleineren Monitor-Dimension
-- Minimum 24px, Maximum 72px
-- Zentriert horizontal und vertikal
+Ein Fenster ohne Titelleiste, immer im Vordergrund, unten rechts. Es rechnet in
+einem festen Layout von 600 × 400 Einheiten und trägt die Anzeigeskalierung
+des Monitors - die Farben sind die der Windows 11 Anzeigeeinstellungen:
 
-### 3. **Interaktive Features**
-- **Klick auf Monitor** = Monitor wird ausgewählt
-- **Hover-Effekte** = Monitor wird leicht heller
-- **Tooltips beim Hover** zeigen:
-  - Monitor-Nummer
-  - Auflösung
-  - Position
-  - DPI-Skalierung (wenn vorhanden)
-- **Identifizieren-Button** = Zeigt große Nummern auf echten Monitoren
+- **Titel** "Anzeigeeinstellungen", Untertitel "Monitor-Layout", rechts der
+  Info-Button.
+- **Die Karte**: jeder Monitor als abgerundetes Rechteck, so angeordnet wie
+  Windows ihn hinlegt - ein gemeinsamer Faktor für alle, Lücken, Stapel und
+  negative Koordinaten bleiben erhalten. Der aktive Monitor ist dunkler blau,
+  der unter der Maus ein Stück heller. Alle Schatten entstehen zuerst: Monitor
+  für Monitor gezeichnet lag der Schatten eines späteren als Streifen auf dem
+  Nachbarn.
+- **Die Nummer** jedes Monitors, groß und weiß, oben links in seinem Rechteck.
+  In der Mitte stand sie genau dort, wo der Marker eines zentrierten Fensters
+  liegt. Nimmt das Fenster ihre Ecke ein, wird sie an seinem Rechteck
+  ausgeschnitten - durch den halbtransparenten Marker sähe man sie sonst.
+- **Der Marker des Slider-Fensters**: grün umrandet, solange das Fenster im
+  Monitor liegt. Ausgefahren sitzt er orange an der Kante, an der das Fenster
+  parkt, mit einem gelben Streifen für den Rand, der sichtbar bleibt. Der
+  Marker verlässt sein Rechteck nie - außerhalb war nicht zu sehen, zu welchem
+  Monitor er gehört.
+- **Hinweiszeile und Legende**: was die Farben bedeuten, darunter Nummer,
+  Auflösung und Skalierung jedes Monitors in drei Spalten, der aktive Monitor
+  in fett. Die Skalierung ist Beschriftung und geht nicht in die Geometrie ein.
 
-### 4. **DPI-Awareness**
-- Erkennt Windows-Skalierungen: 100%, 125%, 150%, 175%, 200%
-- Berechnet aus Verhältnis physische/effektive Auflösung
-- Zeigt Skalierung in der Auflösungsanzeige: "2560 × 1440 (150%)"
+## Bedienung
 
-### 5. **Live-Updates**
-- Erkennt Monitor-Konfigurationsänderungen automatisch
-- Aktualisiert bei GUI-Bewegung
-- Smooth Anti-Aliasing (8x8)
+- **Klick auf einen Monitor** macht ihn zum aktiven Monitor.
+- **Die Maus über einem Monitor** hebt ihn hervor.
+- **Der Info-Button** öffnet einen Dialog mit den Daten, mit denen der Slider
+  arbeitet: Monitore mit Position, aktiver Monitor, Zustand und Modus.
 
-## Dateiänderungen
+## Anzeigeskalierung
 
-### Neue Datei: `VisualizationWin11.au3`
-- Komplett neue Implementierung im Windows 11 Style
-- ~650 Zeilen Code
-- Ersetzt die alte `Visualization.au3`
+Das Layout ist fest, der Monitor aber nicht. GDI+ rechnet eine Schrift in
+Punkt über das DPI des Prozesses um - in einem DPI-aware Prozess war bei
+200 % jeder Text doppelt so groß wie sein Platz: Der Titel lief oben über,
+die Legende unten weg. Deshalb:
 
-### Geänderte Dateien:
-1. **main.au3**
-   - Import: `#include "modules\VisualizationWin11.au3"`
-   - Funktionsaufrufe: `_InitVisualizationWin11()`, `_UpdateVisualizationWin11()`, `_CloseVisualizationWin11()`
+- Schriften entstehen in Pixeln (`GdipCreateFont`, Einheit Pixel) statt in
+  Punkt: `_CreateVisualizerFont()`.
+- Fenster und Bild messen `Layout × Faktor`. Der Faktor ist die
+  Anzeigeskalierung des primären Monitors (`$g_fVisFactor`, 1,0 bis 5,0).
+- Eine Welt-Transformation streckt das Gezeichnete auf das Bild. Das Zeichnen
+  bleibt in den Einheiten des Layouts.
+- Die Fensternachrichten der Maus zählen in Pixeln des Fensters; die Handler
+  rechnen sie mit `_VisUnits()` zurück.
 
-2. **SliderLogic.au3**
-   - Alle `_UpdateVisualization()` ersetzt durch `_UpdateVisualizationWin11()`
+Bei 100 % ist das Bild damit pixelgleich mit dem Layout, bei 200 % misst es
+1200 × 800 Pixel, und die Texte passen in ihre Zeilen wie bei 100 %.
 
-## Neue Funktionen
+## Wie es geprüft wird
 
-### Haupt-Funktionen:
-- `_InitVisualizationWin11()` - Initialisiert den Windows 11 Style Visualizer
-- `_DrawVisualizationWin11()` - Zeichnet die komplette Visualisierung
-- `_UpdateVisualizationWin11()` - Aktualisiert die Anzeige
+`tests/capture_proof.au3` zeichnet zehn Desk-Layouts aus Synthetic-Daten und
+drei davon noch einmal bei erzwungenen 200 %, `tests/capture_proof.au3 live`
+den echten Desk mit dem Fenster, gefahren über die öffentliche API. Beide lesen
+den Backbuffer Pixel für Pixel (Farbe jedes Monitors, Marker des Fensters,
+Lücken und Naht), messen die Texte mit den Schriften des Visualizers gegen ihre
+Zeilen und schreiben die Bilder nach `tests/output/proof/`. Dazu halten
+Quell-Guards (`tests/tools/test_visualizer_guards.py`) fest, was nicht
+zurückkommen soll: Schriften in Punkt, eine Nummer in der Mitte, Mauskoordinaten
+ohne Umrechnung.
 
-### Zeichen-Funktionen:
-- `_DrawTitleWin11()` - Zeichnet "Anzeigeeinstellungen" Titel
-- `_DrawMonitorsWin11()` - Zeichnet alle Monitore im Windows 11 Style
-- `_DrawRoundedRectangle()` - Hilfsfunktion für abgerundete Ecken
-- `_DrawMonitorNumber()` - Große Monitor-Nummer
-- `_DrawMonitorResolution()` - Auflösung mit DPI-Info
-- `_DrawIdentifyButton()` - Der "Identifizieren" Button
+## Code-Struktur
 
-### Interaktions-Funktionen:
-- `_OnVisualizerClick()` - Click-Handler
-- `_OnVisualizerMouseMove()` - Hover-Handler
-- `_OnVisualizerMouseLeave()` - Mouse-Leave Handler
-- `_GetMonitorAtVisualizerPoint()` - Hit-Test für Monitore
-- `_IdentifyMonitors()` - Zeigt große Nummern auf echten Monitoren
-
-### DPI-Funktionen:
-- `_CalculateMonitorScaling()` - Berechnet DPI-Skalierung pro Monitor
-- `_CalculateScaleWin11()` - Optimierte Skalierung für Visualizer
-
-## Vergleich: Alt vs. Neu
-
-| Feature | Alte Version | Windows 11 Version |
-|---------|--------------|-------------------|
-| Hintergrund | Dunkel (#1E1E1E) | Hell (#F3F3F3) |
-| Monitor-Farbe | #2D2D30 | #0078D4 (Windows Blau) |
-| Monitor-Form | Eckig | Abgerundete Ecken |
-| Monitor-Nummer | Klein, oben | Groß, zentriert |
-| Schriftart | Arial | Segoe UI |
-| Interaktivität | Keine | Klick & Hover |
-| DPI-Info | Nein | Ja |
-| Identifizieren | Nein | Ja |
-
-## Nächste Schritte
-
-1. **Testen** mit verschiedenen Monitor-Konfigurationen
-2. **Feintuning** der Farben und Abstände
-3. **Drag & Drop** für Monitor-Anordnung (optional)
-4. **EDID Integration** für Monitor-Namen
-
-## Verwendung
-
-Die neue Version wird automatisch verwendet. Der alte Visualizer kann bei Bedarf wieder aktiviert werden durch:
-- Ändern der Includes zurück zu `Visualization.au3`
-- Funktionsaufrufe zurück zu `_UpdateVisualization()`
+| Datei | Inhalt |
+| --- | --- |
+| `src/modules/VisualizationLayout.au3` | Geometrie: Faktor, Rechtecke, Hit-Test, Marker, sichtbarer Rand |
+| `src/modules/VisualizationDraw.au3` | GDI+: Titel, Karte, Nummern, Marker, Legende, Info-Button |
+| `src/modules/Visualization.au3` | Lebenszyklus, Faktor, Fensternachrichten, Info-Dialog |
