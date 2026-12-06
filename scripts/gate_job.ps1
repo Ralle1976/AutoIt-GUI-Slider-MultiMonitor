@@ -1,0 +1,200 @@
+# The complete gate of the GUI Slider, for a Windows machine with AutoIt.
+# It clones the branch, runs the offline check suite, the proof rendered and
+# live, four red runs (a change that has to turn the proof or the smoke
+# red), the builds of both architectures with the smoke of each - and pushes
+# the proof images to the job branch when they are strictly green.
+#
+#   powershell -ExecutionPolicy Bypass -File scripts\gate_job.ps1 -Branch fleet/job-<id>
+#
+# The gate always ends with exit code 0 and a FINAL line; whether it passed
+# is what that line says. Only windows this gate started itself are put
+# into images.
+# Keep both files of the gate in ASCII: Windows PowerShell reads a file
+# without byte order mark as ANSI.
+param(
+    [string]$branch = "",
+    [string]$leaf = ""
+)
+
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
+. (Join-Path $PSScriptRoot "gate_lib.ps1")
+
+$ErrorActionPreference = "Continue"
+$env:GIT_TERMINAL_PROMPT = "0"
+$env:GCM_INTERACTIVE = "never"
+if ($branch -eq "") { Say "NO-BRANCH: the gate needs the branch: -Branch fleet/job-<id>"; exit 1 }
+if ($leaf -eq "") { $leaf = "gui-slider-gate-" + (Get-Date -Format "yyyyMMdd-HHmmss") }
+$work = Join-Path $env:TEMP $leaf
+$repo = Join-Path $work "repo"
+$tests = Join-Path $work "repo\tests"
+$shots = Join-Path $work "repo\docs\screenshots"
+$proof = Join-Path $tests "output\proof"
+$appDir = Join-Path $work "smoke\app"
+$redDir = Join-Path $work "smoke\red"
+$script:Keep = $false
+$script:TimedOut = $false
+$script:Push = "none"
+$script:Apps = @()
+
+Say "JOB: gate, proof, four red runs, builds, exe smoke"
+$stale = @(Get-CimInstance Win32_Process -Filter "Name='GUI-Slider.exe'" | Where-Object { $_.ExecutablePath -like "*\gui-slider-gate-*\*" })
+Say ("STALE-GATE-APP: " + $stale.Count)
+foreach ($proc in $stale) { Stop-Tree $proc.ProcessId }
+if ($stale.Count -gt 0) { Start-Sleep -Seconds 2 }
+New-Item -ItemType Directory -Force -Path $work | Out-Null
+git clone --quiet --depth 30 --branch $branch "https://github.com/Ralle1976/AutoIt-GUI-Slider-MultiMonitor.git" $repo 2>&1 | Out-Null
+if (-not (Test-Path (Join-Path $repo "src\main.au3"))) { Say "NO-CLONE"; Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue; exit 1 }
+$git = git -C $repo log -1 --format=%h
+Say ("GIT: " + $git + " " + (git -C $repo log -1 --format=%s))
+$autoit = ""
+foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+    if ($root -and (Test-Path (Join-Path $root "AutoIt3\AutoIt3.exe"))) { $autoit = Join-Path $root "AutoIt3"; break }
+}
+if ($autoit -eq "") { Say "NO-AUTOIT"; Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue; exit 1 }
+$autoitExe = Join-Path $autoit "AutoIt3.exe"
+$aut2exe = Join-Path $autoit "Aut2Exe\Aut2exe.exe"
+$python = (Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+if (-not $python) { $python = "python" }
+$name = git -C $repo log -1 --format=%an
+$mail = git -C $repo log -1 --format=%ae
+Say ("AUTOIT: " + (Get-Item $autoitExe).VersionInfo.ProductVersion)
+
+# The UDFs and the constant the new code relies on, as the installed AutoIt has them
+$udfPattern = "^Func _GDIPlus_(GraphicsSetClipRect|GraphicsResetClip|MatrixCreate|MatrixScale|GraphicsSetTransform|MatrixDispose|GraphicsMeasureString|ImageGetWidth|ImageGetHeight|BitmapCreateFromGraphics|ImageGetGraphicsContext|GraphicsCreateFromHDC)\("
+$udfLines = @(Get-Content (Join-Path $autoit "Include\GDIPlus.au3"))
+$udfFound = @($udfLines | Where-Object { $_ -match $udfPattern })
+foreach ($line in $udfFound) { Say ("UDF: " + $line.Trim()) }
+Say ("UDF-SIGNATURES: " + $udfFound.Count + " of 11 found")
+$udfBody = $false
+for ($i = 0; $i -lt $udfLines.Count; $i++) {
+    if ($udfLines[$i] -match "^Func _GDIPlus_GraphicsMeasureString\(") {
+        $udfBody = $true
+        $end = [Math]::Min($i + 7, $udfLines.Count - 1)
+        foreach ($line in $udfLines[$i..$end]) { Say ("UDF-BODY: " + $line.Trim()) }
+        break
+    }
+}
+if (-not $udfBody) { Say "UDF-BODY: _GDIPlus_GraphicsMeasureString not found" }
+foreach ($hit in @(Select-String -Path (Join-Path $autoit "Include\WindowsConstants.au3") -Pattern 'Const \$WM_ERASEBKGND')) { Say ("CONST: " + $hit.Line.Trim()) }
+
+$code = Run-Step "gate" $python "scripts/run_checks.py" $repo 300
+$gateLines = Out-Lines "gate"
+$gateText = $gateLines -join [char]10
+$clean = "?/?"
+if ($gateText -match "(\d+)/(\d+) file\(s\) clean") { $clean = $Matches[1] + "/" + $Matches[2] }
+$testsOk = "?/?"
+if ($gateText -match "(\d+)/(\d+) test script\(s\) passed") { $testsOk = $Matches[1] + "/" + $Matches[2] }
+$verdict = "no verdict, exit " + $code
+if ($gateText -match "Gate (PASSED|FAILED): (\d+)/(\d+) check") { $verdict = $Matches[1] + " " + $Matches[2] + "/" + $Matches[3] }
+Say ("GATE: " + $verdict + ", au3check " + $clean + ", test scripts " + $testsOk)
+$shown = 0
+foreach ($raw in $gateLines) {
+    $line = Clean $raw
+    if ($line -match "^\[(PASS|FAIL)\]|file\(s\) clean|test script\(s\) passed|offline suite|findings|compiled for|\[FAIL\]|\[ERROR\]|timed out|exit code|: (error|warning)") {
+        $shown++
+        if ($shown -le 60) { Say $line }
+    }
+}
+if ($shown -gt 60) { Say ("... " + ($shown - 60) + " more gate lines not shown") }
+$errLines = @(Get-Content (Join-Path $work "gate.err") -ErrorAction SilentlyContinue | ForEach-Object { Clean $_ } | Where-Object { $_.Trim() -ne "" })
+Say ("GATE-STDERR: " + $errLines.Count + " line(s)")
+foreach ($line in @($errLines | Select-Object -First 8)) { Say ("  " + $line) }
+
+# The proof: rendered off screen, then on the real desk of a DPI-aware process
+$proofScript = Join-Path $tests "capture_proof.au3"
+$smokeScript = Join-Path $tests "exe_smoke.au3"
+$draw = "src\modules\VisualizationDraw.au3"
+$code = Run-Step "render" $autoitExe ('/ErrorStdOut "' + $proofScript + '"') $tests 150
+$render = Show-Digest "render" "^\[(pixel|text|log)\]"
+$renderOk = Is-Green "render" $render $code $false
+if (-not $renderOk) { Show-Tail "render" 12; $script:Keep = $true }
+$code = Run-Step "live" $autoitExe ('/ErrorStdOut "' + $proofScript + '" live') $tests 150
+$live = Show-Digest "live" "^\[(pixel|text|log)\]"
+$liveOk = Is-Green "live" $live $code $false
+if (-not $liveOk) { Show-Tail "live" 14; $script:Keep = $true }
+if ($renderOk -and $liveOk) {
+    Copy-Shots "*.png"
+    Push-Shots "docs: proof images of the gate run"
+} else {
+    Say "IMAGES: proof images not copied - render or live is not strictly green"
+}
+
+# Red run 1: the monitors are not drawn - the rendered proof has to say so
+$red = "skipped"
+if (Set-Mutation $draw "    _DrawMonitors()" "    ; _DrawMonitors()") {
+    $red = Red-Run "red-draw" $proofScript "" 150 "^\[FAIL\] (monitor \d+|the marker of the window|the frame of the window)"
+    Undo-Mutation $draw
+} else { $script:Keep = $true }
+Say ("RED-DRAW: " + $red + " (the monitors are not drawn, render)")
+
+# Red run 2: the font back in points - on the real desk of a DPI-aware
+# process the texts double, and the live proof has to say so
+$redfont = "skipped"
+if (Set-Mutation $draw '"float", $iPoints * 4 / 3, "int", $iStyle, "int", 2, "handle*", 0)' '"float", $iPoints, "int", $iStyle, "int", 3, "handle*", 0)') {
+    $redfont = Red-Run "red-font" $proofScript "live" 150 "^\[FAIL\] live: (the title|the subtitle|the hint line|the legend of monitor \d+) fits its"
+    Undo-Mutation $draw
+} else { $script:Keep = $true }
+Say ("RED-FONT: " + $redfont + " (font in points instead of pixels, live)")
+
+# The compiled app: both architectures, built clean, smoked green
+$build = ""
+$smoke = ""
+foreach ($b in @(@{ Arch = "x64"; Flag = "/x64" }, @{ Arch = "x86"; Flag = "/x86" })) {
+    $exe = Join-Path $appDir ($b.Arch + "\GUI-Slider.exe")
+    $built = Build-Exe ("build-" + $b.Arch) $exe $b.Flag
+    $build = $build + " " + $b.Arch + " " + $built
+    if ($built -ne "ok") { $smoke = $smoke + " | " + $b.Arch + " not built"; continue }
+    $r = Run-Smoke ("smoke-" + $b.Arch) $exe
+    $note = " NOT GREEN"
+    if ($r.Green) { $note = " green" }
+    $smoke = $smoke + " | " + $b.Arch + " " + $r.Digest + " exit " + $r.Code + $note
+    if ($r.Green -and $b.Arch -eq "x64") {
+        Copy-Shots "exe-*.png"
+        Push-Shots "docs: images of the compiled app"
+    }
+}
+
+# Red run 3: the window sizes no longer grow with the display scaling - the
+# live proof and the smoke of a DPI-aware process have to say so
+$redgui = "skipped"
+if (Set-Mutation "src\modules\DpiAwareness.au3" '$g_fGuiScale = _GetGuiScale()' '$g_fGuiScale = 1.0') {
+    $guiLive = Red-Run "red-gui-live" $proofScript "live" 150 "^\[FAIL\] live: the texts of the config dialog fit their controls"
+    $exe = Join-Path $redDir "gui\GUI-Slider.exe"
+    $guiSmoke = "not built"
+    if ((Build-Exe "build-red-gui" $exe "/x64") -eq "ok") {
+        $guiSmoke = Red-Run "red-gui-smoke" $smokeScript ('"' + $exe + '"') 240 "^\[FAIL\] the texts of the main window fit their controls"
+    }
+    Undo-Mutation "src\modules\DpiAwareness.au3"
+    $redgui = "live " + $guiLive + " | smoke " + $guiSmoke
+} else { $script:Keep = $true }
+Say ("RED-GUI: " + $redgui + " (window sizes stay at 100 %, live and smoke)")
+
+# Red run 4: the visualizer no longer paints itself again - the smoke of the
+# compiled app has to say so
+$redrepaint = "skipped"
+$hook = '    GUIRegisterMsg($WM_ERASEBKGND, "_OnVisualizerEraseBkgnd")'
+if (Set-Mutation "src\modules\Visualization.au3" $hook ('    ; ' + $hook.Trim())) {
+    $exe = Join-Path $redDir "repaint\GUI-Slider.exe"
+    if ((Build-Exe "build-red-repaint" $exe "/x64") -eq "ok") {
+        $redrepaint = Red-Run "red-repaint-smoke" $smokeScript ('"' + $exe + '"') 240 "^\[FAIL\] exe-visualizer: the image shows the monitor map"
+    } else { $redrepaint = "not built" }
+    Undo-Mutation "src\modules\Visualization.au3"
+} else { $script:Keep = $true }
+Say ("RED-REPAINT: " + $redrepaint + " (no repaint handler, smoke)")
+
+$restored = @(git -C $repo status --short).Count
+Say ("RESTORED: " + $restored)
+Start-Sleep -Seconds 6
+$left = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like ("*" + $leaf + "*") })
+Say ("LEFT: " + $left.Count + " process(es) of this job still running")
+foreach ($proc in $left) { Stop-Tree $proc.ProcessId }
+$removed = $true
+if ($script:Keep) {
+    $removed = $false
+    Say ("WORK KEPT: " + $leaf)
+} else {
+    Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+    if (Test-Path $work) { $removed = $false }
+}
+Say ("FINAL: git " + $git + " | gate " + $verdict + " au3check " + $clean + " tests " + $testsOk + " | render " + $render + $(if ($renderOk) { " green" } else { " NOT GREEN" }) + " | live " + $live + $(if ($liveOk) { " green" } else { " NOT GREEN" }) + " | red-draw " + $red + " | red-font " + $redfont + " | build " + $build + " | smoke " + $smoke + " | red-gui " + $redgui + " | red-repaint " + $redrepaint + " | restored " + $restored + " | push " + $script:Push + " | stale-app " + $stale.Count + " left " + $left.Count + " work-removed " + $removed)
+exit 0
