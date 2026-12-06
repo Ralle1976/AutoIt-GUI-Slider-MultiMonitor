@@ -244,3 +244,31 @@ def reported_dpi(awareness, monitor_dpi, system_dpi=DEFAULT_DPI):
     if awareness == DPI_AWARENESS_SYSTEM:
         return system_dpi
     return DEFAULT_DPI
+
+
+def window_scale(awareness, monitor_dpi, system_dpi=DEFAULT_DPI):
+    """_GetMonitorScale(): the factor the windows of the app use on a monitor.
+
+    In a per-monitor aware process the DPI of that monitor decides: the
+    windows grow with the display scaling of the monitor they stand on, so
+    they keep their physical size on every desk. In a system aware process
+    Windows scales the whole process with the system - the windows have to
+    keep the system factor there, or their texts no longer fit their
+    controls.
+    """
+    if awareness in (DPI_AWARENESS_PER_MONITOR, DPI_AWARENESS_PER_MONITOR_V2):
+        if monitor_dpi > 0:
+            return monitor_dpi / DEFAULT_DPI
+    return system_dpi / DEFAULT_DPI
+
+
+def font_pixels(points, dpi):
+    """_CreateWindowFont(): the height of a font in pixels, in points.
+
+    72 points are an inch. The height is negative, because a negative size
+    is a height in pixels. AutoIt would compute the same height from the
+    screen of the process - not from the monitor the window stands on.
+    """
+    if dpi <= 0:
+        dpi = DEFAULT_DPI
+    return -round(points * dpi / 72)

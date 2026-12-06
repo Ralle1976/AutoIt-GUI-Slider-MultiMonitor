@@ -83,6 +83,10 @@ Func _Main()
     ; Zeige GUI
     _ShowGUI()
 
+    ; Das Fenster steht jetzt auf dem Monitor, fuer den der Faktor gesetzt
+    ; wurde - seine Schriften entstehen mit dessen DPI.
+    _RefreshMainGuiFonts()
+
     ; Erstelle Tray-Menü
     _CreateTrayMenu()
 
@@ -228,6 +232,12 @@ Func _InitializeSystem()
         $g_iCurrentScreenNumber = 1
         $g_iLastMonitor = 1
     EndIf
+
+    ; Die Fenster der App wachsen mit der Anzeigeskalierung des Monitors, auf
+    ; dem sie stehen - nicht mit der des Bildschirms. Auf einem Monitor mit
+    ; der anderen Skalierung waeren sie sonst zu klein oder zu gross.
+    _SetGuiScale(_GetMonitorScale($g_iCurrentScreenNumber))
+    _LogInfo("Anzeigeskalierung der Fenster: " & $g_fGuiScale & " (Monitor " & $g_iCurrentScreenNumber & ")")
 
     ; Visualisierung initialisieren
     If Not _InitVisualization() Then

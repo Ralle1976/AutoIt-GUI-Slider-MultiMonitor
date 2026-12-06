@@ -23,6 +23,7 @@ from display_env_model import (
     diff_layouts,
     dpi_scale_factor,
     find_monitor_by_rect,
+    font_pixels,
     is_point_in_monitors,
     layout_fingerprint,
     monitor_at_point,
@@ -34,6 +35,7 @@ from display_env_model import (
     scale_monitors,
     scale_point,
     virtual_bounds,
+    window_scale,
 )
 
 # Two monitors side by side, the left one with a negative origin.
@@ -256,6 +258,34 @@ class DpiScaleTests(unittest.TestCase):
         self.assertEqual(dpi_scale_factor(144), 1.5)
         self.assertEqual(dpi_scale_factor(168), 1.75)
         self.assertEqual(dpi_scale_factor(192), 2.0)
+
+
+    def test_window_scale_follows_the_monitor(self):
+        # A per-monitor aware process sizes the windows of the app for the
+        # monitor they stand on.
+        for mode in (DPI_AWARENESS_PER_MONITOR, DPI_AWARENESS_PER_MONITOR_V2):
+            self.assertEqual(window_scale(mode, 192), 2.0, mode)
+            self.assertEqual(window_scale(mode, 144), 1.5, mode)
+            self.assertEqual(window_scale(mode, 96), 1.0, mode)
+
+    def test_window_scale_outside_per_monitor(self):
+        # A system aware process is scaled by the system as a whole - there
+        # the windows have to keep the system factor.
+        self.assertEqual(window_scale(DPI_AWARENESS_SYSTEM, 192, system_dpi=96), 1.0)
+        self.assertEqual(window_scale(DPI_AWARENESS_UNAWARE, 192, system_dpi=96), 1.0)
+        self.assertEqual(window_scale(DPI_AWARENESS_SYSTEM, 96, system_dpi=120), 1.25)
+
+    def test_window_scale_without_a_measured_dpi(self):
+        # A monitor without a DPI falls back to the system factor.
+        self.assertEqual(window_scale(DPI_AWARENESS_PER_MONITOR, 0, system_dpi=120), 1.25)
+
+    def test_font_pixels_grows_with_the_monitor(self):
+        # The font of the windows grows with the monitor: twice the height
+        # for twice the DPI.
+        self.assertEqual(font_pixels(16, 96), -21)
+        self.assertEqual(font_pixels(16, 192), -43)
+        self.assertEqual(font_pixels(9, 144), -18)
+        self.assertEqual(font_pixels(12, 0), -16)
 
 
 class VisualizerDpiTests(unittest.TestCase):

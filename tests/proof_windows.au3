@@ -11,6 +11,12 @@
  measures it while it is open - and only when it belongs to this process: a
  dialog of the user's own copy of the app stays open.
 
+ The windows of the app grow with the display scaling of the monitor they
+ stand on - not with the scaling of the screen. On a desk with two scalings
+ that is the difference between a palette of the usual size and one that is
+ half as big as it should be. The main window is therefore measured on a
+ monitor with another scaling as well.
+
  Used by capture_proof.au3 (live).
 #ce ----------------------------------------------------------------------------
 
@@ -68,14 +74,79 @@ Func _ProofMainWindow()
     Local $iMisfits = _ControlTextsFit($g_hMainGUI, "main window", 8, $iTallest)
     ConsoleWrite("[info] main window: the tallest text is " & $iTallest & " pixel high" & @CRLF)
     _TCheck($iMisfits = 0, "live: the texts of the main window fit their controls")
+    _ProofWindowScale()
     GUIDelete($g_hMainGUI)
     $g_hMainGUI = 0
+    _DeleteMainGuiFonts()
 EndFunc
 
-; The main window names a monitor the way the map does: by the number of
-; the detection, the one the map draws on the monitor. Counted from the
-; left instead, the window named another monitor than the map did - on a
-; desk like this one, whose first monitor stands in the middle.
+; The main window grows with the display scaling of the monitor it stands
+; on. On a desk with two scalings the window has to be as big as the units
+; of the app times the factor of that monitor - and its texts still have to
+; fit their controls.
+;
+; On a desk with one scaling there is nothing to prove: the check says so
+; and skips.
+Func _ProofWindowScale()
+    ; The monitor whose display scaling differs from the current one
+    Local $iTarget = 0
+    For $i = 1 To $g_aMonitors[0][0]
+        If Abs(_GetMonitorScale($i) - _GetMonitorScale($g_iCurrentScreenNumber)) > 0.01 Then
+            $iTarget = $i
+            ExitLoop
+        EndIf
+    Next
+    If $iTarget = 0 Then
+        ConsoleWrite("[SKIP] live: no monitor with another display scaling - the window scale is not proven here" & @CRLF)
+        Return
+    EndIf
+
+    Local $fTarget = _GetMonitorScale($iTarget)
+    ConsoleWrite("[info] live: monitor " & $iTarget & " has the display scaling " & $fTarget & @CRLF)
+
+    ; The window to that monitor
+    Local $iLeft = $g_aMonitors[$iTarget][2]
+    Local $iTop = $g_aMonitors[$iTarget][3]
+    WinMove($g_hMainGUI, "", $iLeft + Int($g_aMonitors[$iTarget][0] / 2) - 100, _
+            $iTop + Int($g_aMonitors[$iTarget][1] / 2) - 100)
+    Sleep(600)
+
+    ; The app brings the window to the scaling of that monitor
+    _ScaleMainGuiTo($iTarget)
+    _RefreshMainGuiFonts()
+    Sleep(300)
+
+    ; The window: the units of the app times the factor of its monitor
+    Local $aClient = WinGetClientSize($g_hMainGUI)
+    Local $iWidth = Int($g_iGUIWidth * $fTarget + 0.5)
+    Local $iHeight = Int($g_iGUIHeight * $fTarget + 0.5)
+    ConsoleWrite("[info] live: the window is " & $aClient[0] & "x" & $aClient[1] & _
+                 " pixel, expected " & $iWidth & "x" & $iHeight & @CRLF)
+    _TCheck(Abs($aClient[0] - $iWidth) <= 4, _
+            "live: the main window is as wide as the units of the app times the scaling of its monitor")
+    _TCheck(Abs($aClient[1] - $iHeight) <= 4, _
+            "live: the main window is as high as the units of the app times the scaling of its monitor")
+
+    ; A control of it: the title, whose width stands in units as well
+    Local $aRect = ControlGetPos($g_hMainGUI, "", $g_aMainGuiLayout[0][5])
+    Local $iTitle = Int($g_aMainGuiLayout[0][2] * $fTarget + 0.5)
+    _TCheck(Abs($aRect[2] - $iTitle) <= 1, _
+            "live: the title of the main window is as wide as its units times the scaling of its monitor")
+
+    ; And the texts still fit their controls - on the monitor with the other
+    ; scaling, in the fonts of that monitor
+    Local $iTallest = 0
+    Local $iMisfits = _ControlTextsFit($g_hMainGUI, "main window on monitor " & $iTarget, 8, $iTallest)
+    ConsoleWrite("[info] main window on monitor " & $iTarget & ": the tallest text is " & _
+                 $iTallest & " pixel high" & @CRLF)
+    _TCheck($iMisfits = 0, _
+            "live: the texts of the main window fit their controls on a monitor with another scaling")
+EndFunc
+
+; The main window names a monitor the way the map does: by the number
+; the detection, the one the map draws on the monitor. Counted from
+; the left instead, the window named another monitor than the map did - on
+; a desk like this one, whose first monitor stands in the middle.
 Func _ProofMonitorNumber()
     Local $aDesk = $g_aMonitors
     Local $iCount = $g_iMonitorCount
@@ -98,6 +169,7 @@ Func _ProofMonitorNumber()
         $sLabel = GUICtrlRead($g_idLblMonitorInfo)
         GUIDelete($g_hMainGUI)
         $g_hMainGUI = 0
+        _DeleteMainGuiFonts()
     EndIf
 
     $g_aMonitors = $aDesk

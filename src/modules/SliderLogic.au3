@@ -6,6 +6,7 @@
 #include "Logging.au3"
 #include "WindowPlacement.au3"
 #include "Visualization.au3"
+#include "MainWindow.au3"
 
 ; ==========================================
 ; Slider Logic Module
@@ -73,6 +74,12 @@ EndFunc
 
 ; Interne Funktion für die Animation (basierend auf Original-Code)
 Func __PerformSlideAnimation($hWindow, $iScreenNum, $sSide, $sInOrOut)
+    ; Das Fenster der App waechst mit der Anzeigeskalierung des Monitors, auf
+    ; dem es landet - vor der Fahrt, damit das Parkziel zur Groesse des
+    ; Fensters passt. Die Schriften bleiben unberuehrt: sie entstehen in der
+    ; DPI des Monitors, auf dem das Fenster gerade steht.
+    If $hWindow = $g_hMainGUI Then _ScaleMainGuiTo($iScreenNum)
+
     Local $aWindowPos = WinGetPos($hWindow)
     If Not IsArray($aWindowPos) Then
         _LogError("Konnte Fensterposition nicht ermitteln")
@@ -121,7 +128,11 @@ Func __PerformSlideAnimation($hWindow, $iScreenNum, $sSide, $sInOrOut)
         _UpdateVisualization()
         Sleep($iSleepMs)
     Next
-    
+
+    ; Das Fenster steht jetzt auf dem anderen Monitor: die Schriften neu, sie
+    ; entstehen mit der DPI dieses Monitors.
+    If $hWindow = $g_hMainGUI Then _RefreshMainGuiFonts()
+
     _LogWindowPosition($hWindow, "Nach Animation")
     
     Return True

@@ -204,6 +204,43 @@ Func _ScaleGui($iUnits)
     Return Int($iUnits * $g_fGuiScale + 0.5)
 EndFunc
 
+; Die DPI, mit der Windows das Fenster selbst sieht: sie folgt dem Monitor,
+; auf dem es steht - gemessen, nicht angenommen. 0, wenn die API fehlt.
+Func _GetWindowDpi($hWnd)
+    If Not IsHWnd($hWnd) Then Return 0
+    Local $aDpi = DllCall("user32.dll", "uint", "GetDpiForWindow", "hwnd", $hWnd)
+    If @error Then Return 0
+    Return $aDpi[0]
+EndFunc
+
+; Die Anzeigeskalierung eines Monitors, so wie die Fenster der App sie
+; brauchen.
+;
+; In einem per-monitor-aware Prozess entscheidet die DPI des Monitors, wie
+; gross die Fenster dort sind: eine Schrift in Punkt waechst mit dem Monitor,
+; und die Masse der Controls muessen mitwachsen, sonst laeuft der Text aus
+; seiner Zeile. In einem system-aware Prozess skaliert Windows den ganzen
+; Prozess mit der System-Skalierung - dort muessen die Fenster bei der
+; System-Skalierung bleiben, sonst passen ihre Texte nicht mehr in ihre
+; Controls.
+Func _GetMonitorScale($iMonitor)
+    If $g_iDpiAwarenessMode = $DPI_AWARENESS_PER_MONITOR Or _
+       $g_iDpiAwarenessMode = $DPI_AWARENESS_PER_MONITOR_V2 Then
+        Local $iDpi = _GetMonitorDpi($iMonitor)
+        If $iDpi > 0 Then Return $iDpi / $DPI_DEFAULT
+    EndIf
+    Return _GetGuiScale()
+EndFunc
+
+; Setzt die Anzeigeskalierung, mit der die Fenster der App gemessen werden.
+; True, wenn sich der Faktor geaendert hat.
+Func _SetGuiScale($fScale)
+    If $fScale <= 0 Then Return False
+    If Abs($fScale - $g_fGuiScale) < 0.001 Then Return False
+    $g_fGuiScale = $fScale
+    Return True
+EndFunc
+
 ; Die Anzeigeskalierung, wie sie dieser Prozess sieht: die Pixel pro Zoll
 ; des Bildschirms, durch 96. 1 bei 100 %, 2 bei 200 % - und 1, wenn Windows
 ; keinen Wert sagt.

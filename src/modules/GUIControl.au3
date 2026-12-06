@@ -192,6 +192,16 @@ Func _UpdateCurrentMonitor()
         _UpdateMonitorInfo()
         _UpdateStatus("Gewechselt zu " & _GetMonitorName($g_iCurrentScreenNumber), 0x0080FF)
     EndIf
+
+    ; Die Fenster der App wachsen mit der Anzeigeskalierung des Monitors, auf
+    ; dem sie stehen. Auch wenn der Monitor seine Skalierung geaendert hat,
+    ; ohne dass sich sein Rechteck bewegt hat, ist das der Moment, es zu
+    ; merken. Der Faktor wird nur einmal je Monitorwechsel gesetzt - ein
+    ; unveraenderter Faktor legt nichts neu an.
+    If $iNewMonitor > 0 Then
+        _ScaleMainGuiTo($iNewMonitor)
+        _RefreshMainGuiFonts()
+    EndIf
 EndFunc
 
 ; Registriert globale Hotkeys
@@ -380,6 +390,8 @@ Func _DestroyGUI()
         GUIDelete($g_hMainGUI)
         $g_hMainGUI = 0
     EndIf
+    ; Die Schriften des Hauptfensters gehoeren dem Prozess, nicht dem Fenster
+    _DeleteMainGuiFonts()
 EndFunc
 
 ; ==========================================

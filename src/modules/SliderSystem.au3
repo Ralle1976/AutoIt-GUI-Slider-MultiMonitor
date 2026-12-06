@@ -17,6 +17,7 @@
 #include "MonitorDetection.au3"
 #include "Logging.au3"
 #include "DpiAwareness.au3"
+#include "WindowFont.au3"
 #include "SliderLogic.au3"
 #include "GUIControl.au3"
 #include "AutoSlideMode.au3"
@@ -320,16 +321,41 @@ EndFunc
 ; Zeigt eine Konfigurations-GUI mit Status, Monitor-Setup und Visualizer-Schalter.
 ; Laeuft im Message-Modus, auch wenn der Host im OnEvent-Modus arbeitet.
 ; Die Maesse stehen in Einheiten von 100 % Anzeigeskalierung und wachsen
-; mit der Skalierung des Host-Prozesses (_ScaleGui), so wie die Schrift.
+; mit der Skalierung des Monitors, auf dem der Dialog steht (_ScaleGui) - so
+; wie die Schrift.
 Func _SliderSystem_ShowConfig()
     If Not $__SliderSystem_bInitialized Then Return SetError(1, 0, False)
 
-    Local $hConfigGUI = GUICreate("Slider System Konfiguration", _ScaleGui(450), _ScaleGui(350), -1, -1, -1, $WS_EX_TOOLWINDOW)
+    ; Der Dialog steht auf dem Monitor, auf dem der Slider steht: dort gilt
+    ; die Anzeigeskalierung, mit der seine Masse angelegt sind. Ein Monitor
+    ; mit der anderen Skalierung wuerde die Texte aus ihren Zeilen laufen
+    ; lassen.
+    _SetGuiScale(_GetMonitorScale($g_iCurrentScreenNumber))
+    Local $iLeft = -1
+    Local $iTop = -1
+    If _IsUsableMonitorArray($g_aMonitors) Then
+        If $g_iCurrentScreenNumber >= 1 And $g_iCurrentScreenNumber <= $g_aMonitors[0][0] Then
+            $iLeft = $g_aMonitors[$g_iCurrentScreenNumber][2] + _
+                     Int(($g_aMonitors[$g_iCurrentScreenNumber][0] - _ScaleGui(450)) / 2)
+            $iTop = $g_aMonitors[$g_iCurrentScreenNumber][3] + _
+                    Int(($g_aMonitors[$g_iCurrentScreenNumber][1] - _ScaleGui(350)) / 2)
+        EndIf
+    EndIf
+
+    Local $hConfigGUI = GUICreate("Slider System Konfiguration", _ScaleGui(450), _ScaleGui(350), $iLeft, $iTop, -1, $WS_EX_TOOLWINDOW)
     GUISetBkColor(0xF0F0F0, $hConfigGUI)
 
     ; Titel
     Local $lblTitle = GUICtrlCreateLabel("Slider System Konfiguration", _ScaleGui(10), _ScaleGui(10), _ScaleGui(430), _ScaleGui(25), 1)
-    GUICtrlSetFont($lblTitle, 12, 800)
+
+    ; Die Schriften des Dialogs entstehen mit der DPI des Monitors, auf dem
+    ; er steht - sonst waeren sie auf einem Monitor mit grosser Skalierung
+    ; winzig klein in einem grossen Fenster.
+    Local $iDpi = _GetWindowDpi($hConfigGUI)
+    Local $hBodyFont = _CreateWindowFont(9, 400, $iDpi)
+    Local $hTitleFont = _CreateWindowFont(12, 800, $iDpi)
+    If $hBodyFont <> 0 Then _SetWindowFonts($hConfigGUI, $hBodyFont)
+    If $hTitleFont <> 0 Then _SetControlFont(ControlGetHandle($hConfigGUI, "", $lblTitle), $hTitleFont)
 
     ; Aktuelle Informationen
     GUICtrlCreateGroup("Aktuelle Informationen", _ScaleGui(10), _ScaleGui(50), _ScaleGui(430), _ScaleGui(100))
@@ -376,6 +402,10 @@ Func _SliderSystem_ShowConfig()
     WEnd
 
     Opt("GUIOnEventMode", $iOldMode)  ; Zurueck zum vorherigen Mode
+
+    ; Die Schriften des Dialogs gehoeren dem Prozess, nicht dem Fenster
+    _DeleteWindowFont($hBodyFont)
+    _DeleteWindowFont($hTitleFont)
 
     GUIDelete($hConfigGUI)
     Return SetError(0, 0, True)
