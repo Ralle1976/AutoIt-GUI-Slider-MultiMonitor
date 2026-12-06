@@ -57,5 +57,4 @@ ConsoleWrite("PROBE: the fit of the texts: " & $iMisfits & " tallest " & $iTalle
 
 GUIDelete($g_hMainGUI)
 $g_hMainGUI = 0
-_DeleteMainGuiFonts()
 ConsoleWrite("PROBE: === done ===" & @CRLF)

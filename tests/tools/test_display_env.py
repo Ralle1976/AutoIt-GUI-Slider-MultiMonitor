@@ -23,7 +23,7 @@ from display_env_model import (
     diff_layouts,
     dpi_scale_factor,
     find_monitor_by_rect,
-    font_pixels,
+    font_points,
     is_point_in_monitors,
     layout_fingerprint,
     monitor_at_point,
@@ -279,13 +279,20 @@ class DpiScaleTests(unittest.TestCase):
         # A monitor without a DPI falls back to the system factor.
         self.assertEqual(window_scale(DPI_AWARENESS_PER_MONITOR, 0, system_dpi=120), 1.25)
 
-    def test_font_pixels_grows_with_the_monitor(self):
-        # The font of the windows grows with the monitor: twice the height
+    def test_font_points_grow_with_the_monitor(self):
+        # The font of the windows grows with the monitor: twice the points
         # for twice the DPI.
-        self.assertEqual(font_pixels(16, 96), -21)
-        self.assertEqual(font_pixels(16, 192), -43)
-        self.assertEqual(font_pixels(9, 144), -18)
-        self.assertEqual(font_pixels(12, 0), -16)
+        self.assertEqual(font_points(16, 96), 16)
+        self.assertEqual(font_points(16, 192), 32)
+        self.assertEqual(font_points(16, 144), 24)
+        self.assertEqual(font_points(9, 192), 18)
+
+    def test_font_points_follow_the_screen(self):
+        # A screen at 150 %: AutoIt multiplies the points with the scaling of
+        # the screen, so a monitor with the DPI of the screen needs the
+        # points it always needed - a monitor with more DPI needs more.
+        self.assertEqual(font_points(16, 144, screen_scale=1.5), 16)
+        self.assertAlmostEqual(font_points(16, 192, screen_scale=1.5), 21.333, places=2)
 
 
 class VisualizerDpiTests(unittest.TestCase):

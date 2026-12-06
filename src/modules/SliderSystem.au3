@@ -348,37 +348,44 @@ Func _SliderSystem_ShowConfig()
     ; Titel
     Local $lblTitle = GUICtrlCreateLabel("Slider System Konfiguration", _ScaleGui(10), _ScaleGui(10), _ScaleGui(430), _ScaleGui(25), 1)
 
-    ; Die Schriften des Dialogs entstehen mit der DPI des Monitors, auf dem
-    ; er steht - sonst waeren sie auf einem Monitor mit grosser Skalierung
-    ; winzig klein in einem grossen Fenster.
-    Local $iDpi = _GetWindowDpi($hConfigGUI)
-    Local $hBodyFont = _CreateWindowFont(9, 400, $iDpi)
-    Local $hTitleFont = _CreateWindowFont(12, 800, $iDpi)
-    If $hBodyFont <> 0 Then _SetWindowFonts($hConfigGUI, $hBodyFont)
-    If $hTitleFont <> 0 Then _SetControlFont(ControlGetHandle($hConfigGUI, "", $lblTitle), $hTitleFont)
-
     ; Aktuelle Informationen
-    GUICtrlCreateGroup("Aktuelle Informationen", _ScaleGui(10), _ScaleGui(50), _ScaleGui(430), _ScaleGui(100))
-    GUICtrlCreateLabel("Monitor: " & _SliderSystem_GetCurrentMonitor(), _ScaleGui(20), _ScaleGui(75), _ScaleGui(200), _ScaleGui(20))
-    GUICtrlCreateLabel("Status: " & (_SliderSystem_IsSlideOut() ? "OUT" : "IN"), _ScaleGui(20), _ScaleGui(95), _ScaleGui(200), _ScaleGui(20))
-    GUICtrlCreateLabel("Position: " & _SliderSystem_GetSlidePosition(), _ScaleGui(20), _ScaleGui(115), _ScaleGui(200), _ScaleGui(20))
-    GUICtrlCreateLabel("Modus: " & _SliderSystem_GetMode(), _ScaleGui(20), _ScaleGui(135), _ScaleGui(200), _ScaleGui(20))
+    Local $grpInfo = GUICtrlCreateGroup("Aktuelle Informationen", _ScaleGui(10), _ScaleGui(50), _ScaleGui(430), _ScaleGui(100))
+    Local $lblMonitor = GUICtrlCreateLabel("Monitor: " & _SliderSystem_GetCurrentMonitor(), _ScaleGui(20), _ScaleGui(75), _ScaleGui(200), _ScaleGui(20))
+    Local $lblStatus = GUICtrlCreateLabel("Status: " & (_SliderSystem_IsSlideOut() ? "OUT" : "IN"), _ScaleGui(20), _ScaleGui(95), _ScaleGui(200), _ScaleGui(20))
+    Local $lblPosition = GUICtrlCreateLabel("Position: " & _SliderSystem_GetSlidePosition(), _ScaleGui(20), _ScaleGui(115), _ScaleGui(200), _ScaleGui(20))
+    Local $lblMode = GUICtrlCreateLabel("Modus: " & _SliderSystem_GetMode(), _ScaleGui(20), _ScaleGui(135), _ScaleGui(200), _ScaleGui(20))
 
     ; Monitor-Informationen: die Geometrie, mit der der Slider gerade arbeitet.
     ; Eine Neuerkennung an dieser Stelle wuerde die Monitor-Nummern verschieben.
     Local $aMonitors = $g_aMonitors
     If Not _IsUsableMonitorArray($aMonitors) Then $aMonitors = _GetMonitorsFallback()
-    GUICtrlCreateGroup("Monitor-Setup", _ScaleGui(10), _ScaleGui(160), _ScaleGui(430), _ScaleGui(100))
+    Local $grpSetup = GUICtrlCreateGroup("Monitor-Setup", _ScaleGui(10), _ScaleGui(160), _ScaleGui(430), _ScaleGui(100))
     Local $sMonitorInfo = "Erkannte Monitore: " & $aMonitors[0][0] & @CRLF
     For $i = 1 To $aMonitors[0][0]
         $sMonitorInfo &= "Monitor " & $i & ": " & $aMonitors[$i][0] & "x" & $aMonitors[$i][1] & " @ " & $aMonitors[$i][2] & "," & $aMonitors[$i][3] & @CRLF
     Next
-    GUICtrlCreateEdit($sMonitorInfo, _ScaleGui(20), _ScaleGui(185), _ScaleGui(410), _ScaleGui(70), BitOR(0x0004, 0x0800))  ; ES_MULTILINE | ES_READONLY
+    Local $edtMonitors = GUICtrlCreateEdit($sMonitorInfo, _ScaleGui(20), _ScaleGui(185), _ScaleGui(410), _ScaleGui(70), BitOR(0x0004, 0x0800))  ; ES_MULTILINE | ES_READONLY
 
     ; Funktionen
-    GUICtrlCreateGroup("Funktionen", _ScaleGui(10), _ScaleGui(270), _ScaleGui(430), _ScaleGui(50))
+    Local $grpFunctions = GUICtrlCreateGroup("Funktionen", _ScaleGui(10), _ScaleGui(270), _ScaleGui(430), _ScaleGui(50))
     Local $btnVisualizer = GUICtrlCreateButton("Visualizer Ein/Aus", _ScaleGui(20), _ScaleGui(290), _ScaleGui(120), _ScaleGui(25))
     Local $btnClose = GUICtrlCreateButton("Schliessen", _ScaleGui(350), _ScaleGui(290), _ScaleGui(80), _ScaleGui(25))
+
+    ; Die Schriften des Dialogs entstehen mit der DPI des Monitors, auf dem
+    ; er steht - sonst waeren sie auf einem Monitor mit grosser Skalierung
+    ; winzig klein in einem grossen Fenster.
+    Local $iDpi = _GetWindowDpi($hConfigGUI)
+    For $i = 0 To 4
+        _SetWindowFont($lblMonitor, 9, 400, "Segoe UI", $iDpi)
+    Next
+    _SetWindowFont($lblTitle, 12, 800, "Segoe UI", $iDpi)
+    _SetWindowFont($lblMonitor, 9, 400, "Segoe UI", $iDpi)
+    _SetWindowFont($lblStatus, 9, 400, "Segoe UI", $iDpi)
+    _SetWindowFont($lblPosition, 9, 400, "Segoe UI", $iDpi)
+    _SetWindowFont($lblMode, 9, 400, "Segoe UI", $iDpi)
+    _SetWindowFont($edtMonitors, 9, 400, "Segoe UI", $iDpi)
+    _SetWindowFont($btnVisualizer, 9, 400, "Segoe UI", $iDpi)
+    _SetWindowFont($btnClose, 9, 400, "Segoe UI", $iDpi)
 
     GUISetState(@SW_SHOW, $hConfigGUI)
 
@@ -402,10 +409,6 @@ Func _SliderSystem_ShowConfig()
     WEnd
 
     Opt("GUIOnEventMode", $iOldMode)  ; Zurueck zum vorherigen Mode
-
-    ; Die Schriften des Dialogs gehoeren dem Prozess, nicht dem Fenster
-    _DeleteWindowFont($hBodyFont)
-    _DeleteWindowFont($hTitleFont)
 
     GUIDelete($hConfigGUI)
     Return SetError(0, 0, True)

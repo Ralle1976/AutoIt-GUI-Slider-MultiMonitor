@@ -390,8 +390,6 @@ Func _DestroyGUI()
         GUIDelete($g_hMainGUI)
         $g_hMainGUI = 0
     EndIf
-    ; Die Schriften des Hauptfensters gehoeren dem Prozess, nicht dem Fenster
-    _DeleteMainGuiFonts()
     $g_bAppMainGui = False
 EndFunc
 

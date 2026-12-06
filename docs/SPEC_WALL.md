@@ -193,8 +193,10 @@ vorhandenen Code:
   (`_GetMonitorScale`), in einem per-monitor-aware Prozess; das Hauptfenster
   merkt sich die Lage seiner Controls in Einheiten und legt sie fuer den
   Faktor des Monitors neu an - vor der Fahrt, weil das Parkziel an der
-  Groesse des Fensters haengt. Die Schriften entstehen mit der DPI des
-  Fensters (`CreateFontW`), der Konfigurationsdialog auf dem Monitor des
+  Groesse des Fensters haengt. Die Schriften bekommen die Punkte des
+  Monitors (`_SetWindowFont`): AutoIt rechnet Punkte mit dem Bildschirm des
+  Prozesses um, also braucht der Monitor das Verhaeltnis der beiden DPI in
+  seinen Punkten. Der Konfigurationsdialog entsteht auf dem Monitor des
   Sliders.
 - Haertung: Referenzmodell (`window_scale`, `font_pixels`) mit 44 Checks,
   `tests/test_dpi_scaling.au3` und der `live`-Proof, der das Hauptfenster auf

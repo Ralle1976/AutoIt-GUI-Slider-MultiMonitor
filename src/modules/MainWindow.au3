@@ -33,7 +33,7 @@
 ; [x, y, Breite, Hoehe, Schrift, Control]
 Global $g_aMainGuiLayout[8][6]
 
-; Die Schriften des Hauptfensters: Punkte, Gewicht und die erzeugte Schrift.
+; Die Schriften des Hauptfensters: Punkte, Gewicht und die Schrift.
 ; 0 = der Titel, 1 = die Monitor-Info, 2 = die Statuszeile und die Tasten.
 Global $g_aMainGuiFonts[3][3]
 
@@ -49,13 +49,16 @@ Global $g_bAppMainGui = False
 
 ; Erstellt das Haupt-GUI
 Func _CreateMainGUI()
-    ; Die Masse der Schriften in Punkt
+    ; Die Masse der Schriften in Punkt und ihre Schrift
     $g_aMainGuiFonts[0][0] = 16
     $g_aMainGuiFonts[0][1] = 800
+    $g_aMainGuiFonts[0][2] = "Arial"
     $g_aMainGuiFonts[1][0] = 10
     $g_aMainGuiFonts[1][1] = 400
+    $g_aMainGuiFonts[1][2] = "Arial"
     $g_aMainGuiFonts[2][0] = 9
     $g_aMainGuiFonts[2][1] = 400
+    $g_aMainGuiFonts[2][2] = "Segoe UI"
 
     ; GUI erstellen
     $g_hMainGUI = GUICreate("Multi-Monitor Slider", _ScaleGui($g_iGUIWidth), _ScaleGui($g_iGUIHeight), -1, -1, _
@@ -156,12 +159,6 @@ Func _MoveControl($hControl, $iX, $iY, $iWidth, $iHeight)
     Return True
 EndFunc
 
-; Die Schrift eines Controls: ihre Hoehe in Pixeln, aus den Punkten und der
-; DPI des Monitors, auf dem das Fenster steht.
-Func _CreateMainGuiFont($iPoints, $iWeight)
-    Return _CreateWindowFont($iPoints, $iWeight, _GetWindowDpi($g_hMainGUI))
-EndFunc
-
 ; Setzt die Schrift eines Controls: die Schrift des Monitors, auf dem das
 ; Fenster steht.
 Func _SetMainGuiFont($iIndex)
@@ -169,15 +166,8 @@ Func _SetMainGuiFont($iIndex)
     If $iFont < 0 Then Return False
     Local $iControl = $g_aMainGuiLayout[$iIndex][5]
     If $iControl = 0 Then Return False
-    If $g_aMainGuiFonts[$iFont][2] = 0 Then
-        $g_aMainGuiFonts[$iFont][2] = _CreateMainGuiFont($g_aMainGuiFonts[$iFont][0], $g_aMainGuiFonts[$iFont][1])
-    EndIf
-    If $g_aMainGuiFonts[$iFont][2] = 0 Then Return False
-
-    ; WM_SETFONT: die Schrift, mit der das Control zeichnet
-    Local $hControl = _ControlWindow($g_hMainGUI, $iControl)
-    If $hControl = 0 Then Return False
-    Return _SetControlFont($hControl, $g_aMainGuiFonts[$iFont][2])
+    Return _SetWindowFont($iControl, $g_aMainGuiFonts[$iFont][0], $g_aMainGuiFonts[$iFont][1], _
+                          $g_aMainGuiFonts[$iFont][2], _GetWindowDpi($g_hMainGUI))
 EndFunc
 
 ; Setzt die Schriften aller Controls neu: das Fenster steht jetzt auf einem
@@ -188,33 +178,10 @@ Func _RefreshMainGuiFonts()
     If $iDpi <= 0 Then Return False
     If $iDpi = $g_iMainGuiFontDpi Then Return False
 
-    ; Die neuen Schriften zuerst, die alten danach weg: ein Control zeichnet
-    ; mit der Schrift, die es hat.
-    Local $aOld[3]
-    For $i = 0 To UBound($g_aMainGuiFonts) - 1
-        $aOld[$i] = $g_aMainGuiFonts[$i][2]
-        $g_aMainGuiFonts[$i][2] = _CreateMainGuiFont($g_aMainGuiFonts[$i][0], $g_aMainGuiFonts[$i][1])
-    Next
     For $i = 0 To UBound($g_aMainGuiLayout) - 1
         _SetMainGuiFont($i)
     Next
-    For $i = 0 To UBound($aOld) - 1
-        _DeleteWindowFont($aOld[$i])
-    Next
     $g_iMainGuiFontDpi = $iDpi
-    Return True
-EndFunc
-
-; Gibt die Schriften des Hauptfensters frei - sie gehoeren dem Prozess, nicht
-; dem Fenster.
-Func _DeleteMainGuiFonts()
-    For $i = 0 To UBound($g_aMainGuiFonts) - 1
-        If $g_aMainGuiFonts[$i][2] <> 0 Then
-            _DeleteWindowFont($g_aMainGuiFonts[$i][2])
-            $g_aMainGuiFonts[$i][2] = 0
-        EndIf
-    Next
-    $g_iMainGuiFontDpi = 0
     Return True
 EndFunc
 

@@ -77,7 +77,6 @@ Func _ProofMainWindow()
     _ProofWindowScale()
     GUIDelete($g_hMainGUI)
     $g_hMainGUI = 0
-    _DeleteMainGuiFonts()
 EndFunc
 
 ; The main window grows with the display scaling of the monitor it stands
@@ -169,8 +168,7 @@ Func _ProofMonitorNumber()
         $sLabel = GUICtrlRead($g_idLblMonitorInfo)
         GUIDelete($g_hMainGUI)
         $g_hMainGUI = 0
-        _DeleteMainGuiFonts()
-    EndIf
+        EndIf
 
     $g_aMonitors = $aDesk
     $g_iMonitorCount = $iCount

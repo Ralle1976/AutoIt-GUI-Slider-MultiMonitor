@@ -262,13 +262,16 @@ def window_scale(awareness, monitor_dpi, system_dpi=DEFAULT_DPI):
     return system_dpi / DEFAULT_DPI
 
 
-def font_pixels(points, dpi):
-    """_CreateWindowFont(): the height of a font in pixels, in points.
+def font_points(points, dpi, screen_scale=1.0):
+    """_SetWindowFont(): the points a font needs to be as big as it belongs.
 
-    72 points are an inch. The height is negative, because a negative size
-    is a height in pixels. AutoIt would compute the same height from the
-    screen of the process - not from the monitor the window stands on.
+    AutoIt computes a font in points from the screen of the process - not
+    from the monitor the window stands on (measured on the gate machine: a
+    font in points stays 193x24 pixel on every monitor). The points of the
+    monitor are the points of the screen times the ratio of the two DPIs.
     """
+    if screen_scale <= 0:
+        screen_scale = 1.0
     if dpi <= 0:
-        dpi = DEFAULT_DPI
-    return -round(points * dpi / 72)
+        dpi = DEFAULT_DPI * screen_scale
+    return points * dpi / (DEFAULT_DPI * screen_scale)

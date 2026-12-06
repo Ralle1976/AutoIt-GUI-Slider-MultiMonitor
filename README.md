@@ -202,11 +202,11 @@ verdoppelt - der Titel lief oben über, die Legende unten weg.
 Die Fenster der App richten sich nach dem Monitor, auf dem sie stehen.
 Hauptfenster und Konfigurationsdialog tragen ihre Maße in Einheiten von
 100 % Anzeigeskalierung und wachsen mit der DPI des Monitors, auf dem sie
-liegen (`_GetMonitorScale`). Ihre Schriften entstehen mit derselben DPI -
-AutoIt rechnet eine Schrift in Punkt sonst mit dem Bildschirm des Prozesses
-um, nicht mit dem Monitor des Fensters; auf dem Gate-Rechner gemessen blieb
-eine Schrift in Punkt auf allen drei Monitoren gleich groß (193×24 Pixel),
-auch auf dem mit der doppelten DPI.
+liegen (`_GetMonitorScale`). Ihre Schriften bekommen die Punkte des
+Monitors: AutoIt rechnet eine Schrift in Punkt sonst mit dem Bildschirm des
+Prozesses um, nicht mit dem Monitor des Fensters; auf dem Gate-Rechner
+gemessen blieb eine Schrift in Punkt auf allen drei Monitoren gleich groß
+(193×24 Pixel), auch auf dem mit der doppelten DPI.
 
 Ein system-aware Prozess wird als Ganzes mit der System-Skalierung skaliert.
 Dort behalten die Fenster die System-Skalierung, sonst passen ihre Texte
