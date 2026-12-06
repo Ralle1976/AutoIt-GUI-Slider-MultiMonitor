@@ -15,6 +15,7 @@
  It prints [info] lines and makes no claim.
 #ce ----------------------------------------------------------------------------
 
+#include <WindowsConstants.au3>
 #include "../src/includes/GlobalVars.au3"
 #include "../src/includes/Constants.au3"
 #include "../src/modules/MonitorDetection.au3"
