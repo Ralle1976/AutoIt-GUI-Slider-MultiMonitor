@@ -5,6 +5,9 @@
  another display scaling. Which call does that, and how does the window of a
  control come? The probe tries the candidates and prints what worked.
 
+ The candidates are called through Execute(), so a name AutoIt does not know
+ ends the script at that point - with everything printed before it.
+
  It prints [PROBE:] lines and makes no claim.
 #ce ----------------------------------------------------------------------------
 
@@ -34,6 +37,10 @@ ConsoleWrite("PROBE: handle by number: " & $hByNumber & @CRLF)
 Local $hByClass = ControlGetHandle($hGUI, "", "[CLASS:Static;INSTANCE:1]")
 ConsoleWrite("PROBE: handle by class: " & $hByClass & @CRLF)
 
+; The child of the window with that number, asked from Windows itself
+Local $hByDlgItem = DllCall("user32.dll", "ptr", "GetDlgItem", "hwnd", $hGUI, "int", $lbl)
+ConsoleWrite("PROBE: handle by GetDlgItem: " & $hByDlgItem & @CRLF)
+
 ; SetWindowPos on that window
 If $hByNumber <> 0 Then
     Local $bSet = DllCall("user32.dll", "bool", "SetWindowPos", "hwnd", $hByNumber, "hwnd", 0, _
@@ -42,18 +49,9 @@ If $hByNumber <> 0 Then
     ConsoleWrite("PROBE: SetWindowPos: " & $bSet & " -> " & _ProbeText($hGUI, "[CLASS:Static;INSTANCE:1]") & @CRLF)
 EndIf
 
-; ControlMove with the number of the control
-ControlMove $lbl, 20, 30, 100, 40
-Sleep(200)
-ConsoleWrite("PROBE: ControlMove by number -> " & _ProbeText($hGUI, "[CLASS:Static;INSTANCE:1]") & @CRLF)
-
-; ControlMove with the class and the instance
-ControlMove "[CLASS:Static;INSTANCE:1]", 70, 80, 120, 24
-Sleep(200)
-ConsoleWrite("PROBE: ControlMove by class -> " & _ProbeText($hGUI, "[CLASS:Static;INSTANCE:1]") & @CRLF)
-
-; GUICtrlSetPos - if AutoIt does not know it, the script ends here
-GUICtrlSetPos($lbl, 5, 6)
+; The last candidate: if AutoIt does not know it, the script ends here - with
+; everything printed before it
+Execute('GUICtrlSetPos(' & $lbl & ', 5, 6)')
 Sleep(200)
 ConsoleWrite("PROBE: GUICtrlSetPos -> " & _ProbeText($hGUI, "[CLASS:Static;INSTANCE:1]") & @CRLF)
 
