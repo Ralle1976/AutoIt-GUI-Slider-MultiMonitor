@@ -11,15 +11,19 @@
  folder. While another copy of the app runs, the new one reports that and the
  smoke prints [SKIP].
 
-The visualizer has to show the monitor map after it drew itself again - a
-window that is empty once another window stopped covering it would be a
-window without content - in its image and on the screen. And a slide has to
-end where it should: the window is at rest when it stopped moving for half
-a second, not when two samples happened to agree.
+ The visualizer has to show the monitor map after the smoke asked it to draw
+ itself again, in its image and on the screen. The image is taken after the
+ request: it does not tell whether the window answered the request itself or
+ the main loop of the app had drawn again by then - the live proof asks the
+ handler of the window in its own process (proof_repaint.au3). And a slide
+ has to end where it should: the window is at rest when it stopped moving
+ for half a second, not when two samples happened to agree.
 
-The texts of the windows of the app are not measured here: measured across
-processes in the gate, they proved nothing (control_text.au3). The live
-proof measures them (proof_windows.au3).
+ Both clicks on the right button go the same way (smoke_click.au3).
+
+ The texts of the windows of the app are not measured here: measured across
+ processes in the gate, they proved nothing (control_text.au3). The live
+ proof measures them (proof_windows.au3).
 
 Nothing but the copies the smoke started are moved or ended - the smoke
 keeps each copy's process handle from its start, and no copy is left when
@@ -41,6 +45,7 @@ and ends it anyway.
 #include "assert.au3"
 #include "smoke_tools.au3"
 #include "smoke_capture.au3"
+#include "smoke_click.au3"
 
 Global Const $SMOKE_VISUALIZER = "Anzeigeeinstellungen - GUI Slider"
 Global Const $SMOKE_MAIN = "Multi-Monitor Slider"
@@ -96,19 +101,6 @@ Func _SmokeDialogText($iPid, $sTitle)
     Local $hDialog = _SmokeWindow($sTitle, $iPid)
     If $hDialog = 0 Then Return ""
     Return StringStripWS(WinGetText($hDialog), 6)
-EndFunc
-
-; Clicks the right button of the main window; True when the click reached it.
-Func _SmokeClickRight($hMain)
-    Local $aFound = DllCall("user32.dll", "hwnd", "FindWindowExW", "hwnd", $hMain, "hwnd", 0, _
-                            "wstr", "Button", "wstr", $SMOKE_RIGHT_BUTTON)
-    Local $hButton = 0
-    If Not @error Then $hButton = $aFound[0]
-    If Not _TCheck($hButton <> 0, "the right button of the app was found") Then Return False
-
-    Local $sWhy = _SmokeClick($hButton)
-    If $sWhy <> "" Then ConsoleWrite("[info] click on the right button: " & $sWhy & @CRLF)
-    Return _TCheck($sWhy = "", "the click on the right button reached the app")
 EndFunc
 
 ; Starts a copy, waits for its main window and sends it one close request,
@@ -277,9 +269,9 @@ Else
                      _SmokeAt(WinGetPos($hVisualizer)) & @CRLF)
         Sleep(500)     ; the frame the app draws first
 
-        ; The visualizer gets its map by being drawn into. It has to show
-        ; it again when Windows asks it to draw itself - as it does when
-        ; another window stopped covering it.
+        ; The visualizer gets its map by being drawn into. It must not be
+        ; left without it when Windows asks it to draw itself again - as it
+        ; does when another window stopped covering it.
         _TCheck(_SmokeRepaint($hVisualizer), "the visualizer window took the request to draw itself again")
         _SmokeCapture($hVisualizer, "exe-visualizer")
         _SmokeCheckMap("exe-visualizer")
@@ -287,12 +279,9 @@ Else
 
         _SmokeCapture($hMain, "exe-main")
 
-        ; BM_CLICK reaches the button only while its window is active
-        WinActivate($hMain)
-        Sleep(300)
         Local $aBefore = WinGetPos($hMain)
         Local $iMoving = 0
-        If _SmokeClickRight($hMain) Then
+        If _SmokeClickRight($hMain, $iPid, "the first click") Then
             Local $aParked = _SmokeWaitSlide($aBefore, $hMain, $iMoving)
             ConsoleWrite("[info] park: the window moved for " & $iMoving & " ms, it rests at " & _SmokeAt($aParked) & @CRLF)
             _TCheck(_SmokeMoved($aBefore, $aParked), "the click on the right button parked the window")
@@ -301,7 +290,7 @@ Else
             _SmokeCheckMap("exe-after-right")
             _SmokeOnScreen($hVisualizer, "exe-after-right")
 
-            If _SmokeClickRight($hMain) Then
+            If _SmokeClickRight($hMain, $iPid, "the second click") Then
                 Local $aBackIn = _SmokeWaitSlide($aParked, $hMain, $iMoving)
                 ConsoleWrite("[info] back in: the window moved for " & $iMoving & " ms, it rests at " & _SmokeAt($aBackIn) & @CRLF)
                 Local $bBack = False
