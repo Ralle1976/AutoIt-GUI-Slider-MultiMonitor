@@ -11,36 +11,26 @@
  folder. While another copy of the app runs, the new one reports that and the
  smoke prints [SKIP].
 
- Nothing but the copy the smoke started is read, moved or ended - it keeps
+ Nothing but the copy the smoke started is moved or ended - the smoke keeps
  that copy's process handle from its start, and the copy is gone when the
- smoke ends: left running, it would block every later start of the app.
+ smoke ends: left running, it would block every later start of the app. When
+ the app does not end with its main window, the smoke prints what the app
+ still shows and what it wrote to its log last, and ends it anyway.
 
      exe_smoke.au3 <compiled exe>
 
  Exit code 1 and an [ERROR] line when a check fails.
 #ce ----------------------------------------------------------------------------
 
-#include <GDIPlus.au3>
-#include <WinAPI.au3>
-#include <SendMessage.au3>
 #include "../src/modules/DpiAwareness.au3"
 #include "assert.au3"
-
-Global $g_sProofDir = @ScriptDir & "\output\proof"
+#include "smoke_tools.au3"
 
 Global Const $SMOKE_VISUALIZER = "Anzeigeeinstellungen - GUI Slider"
 Global Const $SMOKE_MAIN = "Multi-Monitor Slider"
 Global Const $SMOKE_RUNNING = "Information"     ; the dialog of a second instance
 Global Const $SMOKE_FAILED = "Fehler"           ; the dialog of a failed start
-Global Const $SMOKE_RIGHT_BUTTON = "►"
-Global Const $SMOKE_CLICK = 0x00F5               ; BM_CLICK
-Global Const $SMOKE_FULL_CONTENT = 2             ; PW_RENDERFULLCONTENT
-Global Const $SMOKE_EXECUTE_MASK = 0x0140        ; SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC
-Global Const $SMOKE_STILL_ACTIVE = 259
-Global Const $SMOKE_EXECUTE_INFO = "dword cbSize; ulong fMask; hwnd hwnd; ptr lpVerb; ptr lpFile;" & _
-                                    "ptr lpParameters; ptr lpDirectory; int nShow; ptr hInstApp;" & _
-                                    "ptr lpIDList; ptr lpClass; ptr hkeyClass; dword dwHotKey;" & _
-                                    "ptr hIconMonitor; ptr hProcess"
+Global Const $SMOKE_CLOSE_TIMEOUT = 5000
 Global Const $SMOKE_HOTKEYS[7] = ["SlideLeft", "SlideRight", "SlideUp", "SlideDown", _
                                   "ToggleSlide", "CenterWindow", "RecoverWindow"]
 
@@ -69,60 +59,6 @@ Func _SmokeRemoveSettings($sPath)
     DirRemove(StringLeft($sPath, StringInStr($sPath, "\", 0, -1) - 1))
 EndFunc
 
-; Starts the app through its exe and returns the handle of its process, or
-; nothing when Windows did not start it.
-Func _SmokeStart($sExe)
-    Local $tFile = DllStructCreate("wchar path[" & (StringLen($sExe) + 1) & "]")
-    DllStructSetData($tFile, "path", $sExe)
-    Local $tInfo = DllStructCreate($SMOKE_EXECUTE_INFO)
-    DllStructSetData($tInfo, "cbSize", DllStructGetSize($tInfo))
-    DllStructSetData($tInfo, "fMask", $SMOKE_EXECUTE_MASK)
-    DllStructSetData($tInfo, "lpFile", DllStructGetPtr($tFile))
-    DllStructSetData($tInfo, "nShow", 1)     ; SW_SHOWNORMAL
-
-    Local $aDone = DllCall("shell32.dll", "int", "ShellExecuteExW", "ptr", DllStructGetPtr($tInfo))
-    If @error Then Return 0
-    If $aDone[0] = 0 Then Return 0
-    Return DllStructGetData($tInfo, "hProcess")
-EndFunc
-
-; Id of the process behind a handle; 0 when Windows does not tell.
-Func _SmokeProcessId($hProcess)
-    Local $aId = DllCall("kernel32.dll", "dword", "GetProcessId", "handle", $hProcess)
-    If @error Then Return 0
-    Return $aId[0]
-EndFunc
-
-; True while the process behind the handle runs.
-Func _SmokeIsRunning($hProcess)
-    Local $aCode = DllCall("kernel32.dll", "int", "GetExitCodeProcess", "handle", $hProcess, "dword*", 0)
-    If @error Then Return False
-    Local $bGotCode = ($aCode[0] <> 0)
-    Return $bGotCode And ($aCode[1] = $SMOKE_STILL_ACTIVE)
-EndFunc
-
-; Ends the process behind the handle when it still runs - the copy this script
-; started, and nothing else. True when it is gone afterwards.
-Func _SmokeEndApp($hProcess)
-    If Not _SmokeIsRunning($hProcess) Then Return True
-
-    Local $aEnded = DllCall("kernel32.dll", "int", "TerminateProcess", "handle", $hProcess, "uint", 0)
-    If @error Then Return False
-    If $aEnded[0] = 0 Then Return False
-    _WinAPI_WaitForSingleObject($hProcess, 3000)
-    Return Not _SmokeIsRunning($hProcess)
-EndFunc
-
-; The visible window with a title that belongs to a process; 0 when there is none.
-Func _SmokeWindow($sTitle, $iPid)
-    Local $aList = WinList($sTitle)
-    For $i = 1 To $aList[0][0]
-        Local $hWnd = $aList[$i][1]
-        If WinGetProcess($hWnd) = $iPid And BitAND(WinGetState($hWnd), 2) Then Return $hWnd
-    Next
-    Return 0
-EndFunc
-
 ; Waits for the app to show where it got: 1 when its main window appeared
 ; (the visualizer opens before it), 2 when the app only reported that it
 ; already runs, 3 when it reported a failed start, 0 when nothing appeared.
@@ -144,49 +80,7 @@ Func _SmokeDialogText($iPid, $sTitle)
     Return StringStripWS(WinGetText($hDialog), 6)
 EndFunc
 
-; Writes an image of a window as it is on screen: its own content only.
-Func _SmokeCapture($hWnd, $sName)
-    Local $sPath = $g_sProofDir & "\" & $sName & ".png"
-    Local $bSaved = False
-    FileDelete($sPath)
-
-    Local $aPos = WinGetPos($hWnd)
-    If IsArray($aPos) Then
-        Local $hWindowDC = _WinAPI_GetDC($hWnd)
-        If $hWindowDC <> 0 Then
-            Local $hMemoryDC = _WinAPI_CreateCompatibleDC($hWindowDC)
-            Local $hBitmap = _WinAPI_CreateCompatibleBitmap($hWindowDC, $aPos[2], $aPos[3])
-            Local $hPrevious = _WinAPI_SelectObject($hMemoryDC, $hBitmap)
-
-            ; No UDF wraps PrintWindow
-            Local $aPrint = DllCall("user32.dll", "int", "PrintWindow", "hwnd", $hWnd, _
-                                    "handle", $hMemoryDC, "uint", $SMOKE_FULL_CONTENT)
-            Local $bPrinted = False
-            If Not @error Then $bPrinted = ($aPrint[0] <> 0)
-
-            If $bPrinted Then
-                Local $hImage = _GDIPlus_BitmapCreateFromHBITMAP($hBitmap)
-                If $hImage <> 0 Then
-                    _GDIPlus_ImageSaveToFile($hImage, $sPath)
-                    $bSaved = FileExists($sPath)
-
-                    ; A frame that stayed black shows no window
-                    Local $iColor = _GDIPlus_BitmapGetPixel($hImage, Int($aPos[2] / 2), Int($aPos[3] / 2))
-                    If $bSaved Then $bSaved = ($iColor >= 0) And (BitAND($iColor, 0xFFFFFF) <> 0)
-                    _GDIPlus_BitmapDispose($hImage)
-                EndIf
-            EndIf
-
-            _WinAPI_SelectObject($hMemoryDC, $hPrevious)
-            _WinAPI_DeleteObject($hBitmap)
-            _WinAPI_DeleteDC($hMemoryDC)
-            _WinAPI_ReleaseDC($hWnd, $hWindowDC)
-        EndIf
-    EndIf
-    Return _TCheck($bSaved, "image written: " & $sName & ".png")
-EndFunc
-
-; Clicks the right button of the main window; True when the button was found.
+; Clicks the right button of the main window; True when the click reached it.
 Func _SmokeClickRight($hMain)
     Local $aFound = DllCall("user32.dll", "hwnd", "FindWindowExW", "hwnd", $hMain, "hwnd", 0, _
                             "wstr", "Button", "wstr", $SMOKE_RIGHT_BUTTON)
@@ -194,8 +88,7 @@ Func _SmokeClickRight($hMain)
     If Not @error Then $hButton = $aFound[0]
     If Not _TCheck($hButton <> 0, "the right button of the app was found") Then Return False
 
-    _SendMessage($hButton, $SMOKE_CLICK, 0, 0)
-    Return True
+    Return _TCheck(_SmokeClick($hButton), "the click on the right button reached the app")
 EndFunc
 
 ; True when a window is at another place than before.
@@ -228,7 +121,7 @@ If $CmdLine[0] < 1 Then
     Exit 1
 EndIf
 
-Local $sExe = $CmdLine[1]
+Local $sExe = StringReplace($CmdLine[1], "/", "\")
 If StringInStr($sExe, "\") = 0 Then $sExe = @WorkingDir & "\" & $sExe
 If Not FileExists($sExe) Then
     ConsoleWrite("[ERROR] the compiled app was not found" & @CRLF)
@@ -241,11 +134,15 @@ If $sSettings = "" Then
     Exit 1
 EndIf
 
-DirCreate($g_sProofDir)
+DirCreate($SMOKE_PROOF_DIR)
 _InitDpiAwareness()     ; window sizes in real pixels, the way the app sees them
 _GDIPlus_Startup()
 
 ConsoleWrite("=== Smoke: the compiled app ===" & @CRLF)
+Local $iOthers = 0
+_SmokeCopies($sExe, $iOthers)
+ConsoleWrite("[info] smoke pid " & @AutoItPID & ", other copies of the app on this machine: " & $iOthers & @CRLF)
+
 Local $hApp = _SmokeStart($sExe)
 _TCheck($hApp <> 0, "the app started")
 If $hApp = 0 Then
@@ -253,19 +150,19 @@ If $hApp = 0 Then
     _TFinish()
 EndIf
 Local $iPid = _SmokeProcessId($hApp)
+ConsoleWrite("[info] app pid " & $iPid & @CRLF)
 
 Local $iState = _SmokeWait($iPid, 10)
 If $iState = 2 Then
     ConsoleWrite("[SKIP] the app already runs - a second copy says: " & _
                  _SmokeDialogText($iPid, $SMOKE_RUNNING) & @CRLF)
-ElseIf $iState = 3 Then
-    _TCheck(False, "the main window of the app appeared")
-    ConsoleWrite("the app reported: " & _SmokeDialogText($iPid, $SMOKE_FAILED) & @CRLF)
 Else
     Local $hVisualizer = _SmokeWindow($SMOKE_VISUALIZER, $iPid)
+    Local $hMain = _SmokeWindow($SMOKE_MAIN, $iPid)
     _TCheck($iState = 1, "the main window of the app appeared")
     _TCheck($hVisualizer <> 0, "the visualizer window of the app appeared")
-    Local $hMain = _SmokeWindow($SMOKE_MAIN, $iPid)
+    If $iState = 3 Then ConsoleWrite("[info] the app reported: " & _SmokeDialogText($iPid, $SMOKE_FAILED) & @CRLF)
+    If $iState = 0 Then ConsoleWrite("[info] windows of the app:" & _SmokeWindows($iPid) & @CRLF)
 
     If $hVisualizer <> 0 And $hMain <> 0 Then
         Sleep(500)     ; the frame the app draws first
@@ -290,14 +187,24 @@ Else
         EndIf
 
         WinClose($hMain)     ; the close of the main window ends the app
-        _TCheck(_WinAPI_WaitForSingleObject($hApp, 5000) = 0, "the app ended with its main window")
+        Local $iEnded = _SmokeWaitEnded($hApp, $SMOKE_CLOSE_TIMEOUT)
+        If $iEnded <> $SMOKE_ENDED Then
+            ConsoleWrite("[info] the app did not end - wait result " & $iEnded & ", windows of the app:" & _
+                         _SmokeWindows($iPid) & @CRLF)
+        EndIf
+        _TCheck($iEnded = $SMOKE_ENDED, "the app ended with its main window")
     EndIf
 EndIf
 
+_SmokeLog($sExe)
+
 ; Whatever went wrong above, the copy the smoke started does not stay behind
 _SmokeEndApp($hApp)
-_TCheck(Not _SmokeIsRunning($hApp), "no copy of the app is left")
+_TCheck(_SmokeWaitEnded($hApp, 0) = $SMOKE_ENDED, "the copy the smoke started is gone")
 _WinAPI_CloseHandle($hApp)
+
+Local $sCopies = _SmokeCopies($sExe, $iOthers)
+_TCheck($sCopies = "", "no copy of the app from the build folder is left" & $sCopies)
 
 _SmokeRemoveSettings($sSettings)
 _GDIPlus_Shutdown()
