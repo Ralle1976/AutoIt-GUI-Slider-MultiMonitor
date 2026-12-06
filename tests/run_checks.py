@@ -16,6 +16,7 @@ Steps:
   9. visualizer guards (drawing, hit test and info dialog share one layout)
   10. analyzer self-tests (every rule fires on a synthetic violation)
   11. park / slide-in lifecycle and public API guard self-tests
+  12. tray menu guard self-tests (OnEvent mode, exit item of the app)
 
 Everything runs offline and is deterministic. Exit code 0 means all green.
 """
@@ -115,6 +116,11 @@ def main() -> int:
         "facade guards",
         run("Slide lifecycle / public API guard self-tests",
             [sys.executable, str(TOOLS / "test_facade_guards.py")])))
+
+    results.append((
+        "tray guard tests",
+        run("Tray menu guard self-tests",
+            [sys.executable, str(TOOLS / "test_tray_guard.py")])))
 
     print()
     print("=" * 70)

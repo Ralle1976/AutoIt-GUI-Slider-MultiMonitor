@@ -20,6 +20,7 @@ checks what actually breaks this project:
 * regressions   - guards for the bugs fixed in this hardening pass
 * slide cycle   - park / slide-in lifecycle, single public _SliderSystem_* API
 * display env   - DPI awareness and runtime monitor layout changes
+* tray menu     - every tray item must reach its handler (OnEvent mode)
 * hygiene       - no build artifacts, secrets, local user paths or PII
 
 Exit code 0 means every ERROR-level check passed.
@@ -43,6 +44,7 @@ from au3_source_guards import (
     check_dpi_awareness, check_monitor_change, check_regressions,
 )
 from au3_symbol_rules import check_symbols, check_variables
+from au3_tray_rule import check_tray_menu
 
 
 def main() -> int:
@@ -69,6 +71,7 @@ def main() -> int:
     issues += check_public_api(files, by_rel)
     issues += check_dpi_awareness(files, by_rel)
     issues += check_monitor_change(files, by_rel)
+    issues += check_tray_menu(programs, by_rel)
     issues += check_hygiene(files)
     issues += check_file_sizes(files)
 

@@ -30,6 +30,8 @@ Opt("GUIOnEventMode", 1)          ; Event-Modus aktivieren
 Opt("GUICloseOnESC", 0)           ; ESC schließt GUI nicht
 Opt("TrayIconHide", 0)            ; Tray-Icon anzeigen
 Opt("TrayMenuMode", 3)            ; Standard Tray-Menü-Items entfernen
+; Erst dieser Modus ruft die Funktionen auf, die TrayItemSetOnEvent() bekommt
+Opt("TrayOnEventMode", 1)         ; Tray-Menü-Einträge wirken
 
 ; Initialisierung
 _Main()

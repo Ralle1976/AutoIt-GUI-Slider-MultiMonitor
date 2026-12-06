@@ -16,6 +16,8 @@
 ; OnEvent Mode aktivieren
 Opt("GUIOnEventMode", 1)
 Opt("TrayMenuMode", 1+2)  ; Kein Default-Menü, kein Pause
+; Erst dieser Modus ruft die Funktionen auf, die TrayItemSetOnEvent() bekommt
+Opt("TrayOnEventMode", 1)
 
 ; GUI-Elemente
 Global $hMainGUI, $btnLeft, $btnUp, $btnStop, $btnDown, $btnRight
