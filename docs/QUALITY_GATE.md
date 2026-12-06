@@ -197,10 +197,13 @@ dass jeweils die zuständige Prüfung rot wird - mit ihrem eigenen Grund in der
 | 6 | `red-frame` | `Visualization.au3`: der Handler zeichnet den Backbuffer statt der Kopie des letzten Frames | Proof `live` | `live: asked to draw itself again in the middle of a frame` |
 | 7 | `red-number` | `MonitorDetection.au3`: der Name "Monitor N" um eins verschoben | Proof `live` | `live: the main window numbers the monitor as the map does` |
 | 8 | `red-buttons` | `MainWindow.au3`: der erste Button 380 statt 80 Einheiten breit - drei Buttons liegen außerhalb des Fensters | Build x64, Smoke | `exe-main: the image shows the buttons of the main window` |
-| 9 | `red-rest` | `Visualization.au3`: der Vergleich mit dem Schlüssel des letzten Frames auskommentiert - jeder Update zeichnet | Proof `live`, Build x64, Smoke | live: `live: at rest, N updates draw no frame`; Smoke: `the app at rest costs at most` |
+| 9 | `red-rest` | `Visualization.au3`: der Vergleich mit dem Schlüssel des letzten Frames auskommentiert - jeder Update zeichnet | Proof `live`, Build x64, Smoke mit der Grenze 1 % | live: `live: at rest, N updates draw no frame`; Smoke: `the app at rest costs at most 1 % of one core` |
 
 Nach jedem Rot-Lauf setzt das Gate die Datei zurück. Der Smoke von Lauf 9
-schreibt, was das ständige Zeichnen kostet, in eine `RED-REST-IDLE`-Zeile.
+schreibt, was das ständige Zeichnen kostet, in eine `RED-REST-IDLE`-Zeile, und
+misst mit der Grenze 1 % statt 2 %: Der eingebaute Fehler kostete in zwei
+Läufen 2,8 % und 7,3 % eines Kerns - der erste 0,8 Punkte über der Grenze von
+2 %, zu knapp für einen Lauf, der zuverlässig rot werden soll.
 
 ## Was ein rotes Gate schon gekostet hat
 
@@ -239,7 +242,9 @@ schreibt, was das ständige Zeichnen kostet, in eine `RED-REST-IDLE`-Zeile.
   des Laufs bewegte sich der Cursor der Maschine. Der nächste Lauf maß in
   Scheiben: die unveränderte App 1,9 % (x64) und 1,7 % (x86) bei einem
   Cursor, der 150 und 1382 Pixel wanderte, und den Stand ohne Frame-Schlüssel
-  7,3 % bei stillem Cursor.
+  7,3 % bei stillem Cursor. Das nächste volle Gate maß denselben Fehler bei
+  2,8 % - 0,8 Punkte über der Grenze. Der Rot-Lauf gibt dem Smoke deshalb
+  die Grenze 1 %.
 - **Windows PowerShell 5.1 bricht bei `$ErrorActionPreference = "Stop"` ab**,
   sobald es die stderr-Ausgabe eines nativen Programms einfängt (`2>&1`) -
   mitten im Gate. Das Gate-Skript setzt deshalb ausdrücklich `"Continue"`.

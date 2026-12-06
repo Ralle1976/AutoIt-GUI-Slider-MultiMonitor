@@ -31,6 +31,11 @@ and that is the cost of an input, not of the rest. Over the limit with a
 cursor that moved, the smoke measures again, three times at the most; the
 last measurement counts, whatever moved.
 
+A second argument hands another limit, in per cent of one core. The red run
+of the gate gives 1: its build draws a frame at every update and cost 2.8
+per cent of one core in one gate and 7.3 in another - at the limit of 2 the
+first was 0.8 points from passing.
+
  Both clicks on the right button go the same way (smoke_click.au3).
 
  The texts of the windows of the app are not measured here: measured across
@@ -48,7 +53,7 @@ close routine in the log. When the app does not end, the smoke prints what
 its windows and their threads show and what the app wrote to its log last,
 and ends it anyway.
 
-     exe_smoke.au3 <compiled exe>
+     exe_smoke.au3 <compiled exe> [<per cent of one core the app may cost at rest>]
 
  Exit code 1 and an [ERROR] line when a check fails.
 #ce ----------------------------------------------------------------------------
@@ -275,7 +280,7 @@ Func _SmokeAt($aPos)
 EndFunc
 
 If $CmdLine[0] < 1 Then
-    ConsoleWrite("[ERROR] usage: exe_smoke.au3 <compiled exe>" & @CRLF)
+    ConsoleWrite("[ERROR] usage: exe_smoke.au3 <compiled exe> [<per cent of one core the app may cost at rest>]" & @CRLF)
     Exit 1
 EndIf
 
@@ -285,6 +290,11 @@ If Not FileExists($sExe) Then
     ConsoleWrite("[ERROR] the compiled app was not found" & @CRLF)
     Exit 1
 EndIf
+
+; The limit of the cost at rest: the constant, unless a second argument
+; hands another one
+Local $iIdleMax = $SMOKE_IDLE_MAX
+If $CmdLine[0] >= 2 Then $iIdleMax = Number($CmdLine[2])
 
 Local $sSettings = _SmokeSettings($sExe)
 If $sSettings = "" Then
@@ -334,7 +344,7 @@ Else
         ConsoleWrite("[info] main window " & _SmokeAt(WinGetPos($hMain)) & " pixel, visualizer " & _
                      _SmokeAt(WinGetPos($hVisualizer)) & @CRLF)
         Sleep(500)     ; the frame the app draws first
-        _SmokeIdleCheck($iPid, $SMOKE_IDLE_MAX)
+        _SmokeIdleCheck($iPid, $iIdleMax)
 
         ; The visualizer gets its map by being drawn into. It must not be
         ; left without it when Windows asks it to draw itself again - as it
