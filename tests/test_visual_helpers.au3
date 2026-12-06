@@ -117,4 +117,26 @@ Local $aSliverThin = _GetVisibleSliverRect($aThin, "Left", 0.7)
 _TCheck(Abs($aSliverThin[2] - 1) <= $TEST_TOLERANCE And Abs($aSliverThin[0] - 100) <= $TEST_TOLERANCE, _
 		"sliver: never wider than its marker")
 
+; --- Monitor of a parked window ---
+; Parked right on the first of two monitors that share an edge: the middle of
+; the window lies on the second, its last pixel column on the first.
+Local $aParked[4] = [1912, 390, 400, 300]     ; x, y, width, height
+Global $g_aPAIR[3][4] = [[2, 0, 0, 0], [1920, 1080, 0, 0], [1920, 1080, 1920, 0]]
+$g_aMonitors = $g_aPAIR
+$g_iMonitorCount = 2
+
+Local $aPark = _GetParkEdgePoint($aParked, "Right")
+_TCheck($aPark[0] = 1912 And $aPark[1] = 540, "park point: parked right it is the left edge of the window")
+Local $aPark = _GetParkEdgePoint($aParked, "Left")
+_TCheck($aPark[0] = 2311 And $aPark[1] = 540, "park point: parked left it is the right edge of the window")
+Local $aPark = _GetParkEdgePoint($aParked, "Top")
+_TCheck($aPark[0] = 2112 And $aPark[1] = 689, "park point: parked top it is the bottom edge of the window")
+Local $aPark = _GetParkEdgePoint($aParked, "Bottom")
+_TCheck($aPark[0] = 2112 And $aPark[1] = 390, "park point: parked bottom it is the top edge of the window")
+Local $aPark = _GetParkEdgePoint($aParked, "Center")
+_TCheck($aPark[0] = 2112 And $aPark[1] = 540, "park point: an unknown side keeps the middle")
+
+_TCheck(_GetMonitorAtPoint(2112, 540) = 2, "park point: the middle of the window lies on the neighbour")
+_TCheck(_GetMonitorAtPoint(1912, 540) = 1, "park point: the parked edge lies on the monitor of the window")
+
 _TFinish()

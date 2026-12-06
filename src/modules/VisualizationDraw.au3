@@ -96,6 +96,18 @@ Func _DrawMonitors()
     Local $aRects = 0
     If Not _BuildVisualLayout($aRects) Then Return
 
+    ; Alle Schatten zuerst: Ein Schatten ragt zwei Pixel über seinen Monitor.
+    ; Monitor für Monitor gezeichnet lag der eines späteren auf dem Nachbarn,
+    ; der schon stand - an einer gemeinsamen Kante als dunkler Streifen.
+    Local $hBrushShadow = _GDIPlus_BrushCreateSolid($COLOR_WIN11_SHADOW)
+    For $i = 1 To $aRects[0][0]
+        If $aRects[$i][2] > 0 And $aRects[$i][3] > 0 Then
+            _GDIPlus_GraphicsFillRect($g_hBackBuffer, $aRects[$i][0] + 2, $aRects[$i][1] + 2, _
+                                      $aRects[$i][2], $aRects[$i][3], $hBrushShadow)
+        EndIf
+    Next
+    _GDIPlus_BrushDispose($hBrushShadow)
+
     For $i = 1 To $aRects[0][0]
         Local $iX = $aRects[$i][0]
         Local $iY = $aRects[$i][1]
@@ -104,11 +116,6 @@ Func _DrawMonitors()
 
         ; Zu kleine Rechtecke nicht zeichnen (verhindert GDI+-Fehler)
         If $iW <= 0 Or $iH <= 0 Then ContinueLoop
-
-        ; Zeichne Monitor-Schatten
-        Local $hBrushShadow = _GDIPlus_BrushCreateSolid($COLOR_WIN11_SHADOW)
-        _GDIPlus_GraphicsFillRect($g_hBackBuffer, $iX + 2, $iY + 2, $iW, $iH, $hBrushShadow)
-        _GDIPlus_BrushDispose($hBrushShadow)
 
         ; Monitor-Farbe basierend auf Status
         Local $iMonitorColor = $COLOR_WIN11_MONITOR
@@ -204,8 +211,16 @@ Func _DrawGUIWindow()
     Local $aRects = 0
     If Not _BuildVisualLayout($aRects) Then Return
 
-    ; Monitor bestimmen, auf dem die GUI aktuell liegt
-    Local $iMonitor = _GetMonitorAtPoint($aPos[0] + $aPos[2] / 2, $aPos[1] + $aPos[3] / 2)
+    ; Monitor bestimmen, auf dem die GUI aktuell liegt. Ausgefahren ist es der
+    ; an der Parkkante: Die Mitte des Fensters hängt über den Nachbarn, wenn
+    ; der an diese Kante grenzt.
+    Local $iMonitor = 0
+    If $g_bWindowIsOut Then
+        Local $aPark = _GetParkEdgePoint($aPos, $g_sWindowIsAt)
+        $iMonitor = _GetMonitorAtPoint($aPark[0], $aPark[1])
+    Else
+        $iMonitor = _GetMonitorAtPoint($aPos[0] + $aPos[2] / 2, $aPos[1] + $aPos[3] / 2)
+    EndIf
     If $iMonitor < 1 Or $iMonitor > $aRects[0][0] Then $iMonitor = $g_iCurrentScreenNumber
     If $iMonitor < 1 Or $iMonitor > $aRects[0][0] Then Return
 

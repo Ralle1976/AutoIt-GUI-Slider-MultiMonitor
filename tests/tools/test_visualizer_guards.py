@@ -122,6 +122,22 @@ class VisualizerGuardTests(unittest.TestCase):
         self.assertIn("_GetWindowMarkerRect(", draw)
         self.assertIn("_GetVisibleSliverRect(", draw)
 
+    def test_parked_marker_on_park_monitor(self):
+        # At a shared edge the middle of a parked window lies on the
+        # neighbour - the marker was drawn there, away from its visible edge.
+        self.assertIn("Func _GetParkEdgePoint(", read_source(LAYOUT))
+        self.assertIn("_GetParkEdgePoint($aPos, $g_sWindowIsAt)",
+                      body(read_source(DRAW), "_DrawGUIWindow"))
+
+    def test_shadows_before_monitors(self):
+        # A shadow reaches two pixels past its monitor. Drawn monitor by
+        # monitor it lay over the neighbour that was drawn before it.
+        draw_monitors = body(read_source(DRAW), "_DrawMonitors")
+        shadow = draw_monitors.index("$COLOR_WIN11_SHADOW")
+        first_monitor = draw_monitors.index("_DrawRoundedRectangle(")
+        self.assertIn("Next", draw_monitors[shadow:first_monitor],
+                      "the loop over the shadows ends before a monitor is drawn")
+
     def test_info_dialog_shows_the_geometry_of_the_slider(self):
         # It announced a "connection line" the map never drew.
         text = read_source(VISUALIZER)

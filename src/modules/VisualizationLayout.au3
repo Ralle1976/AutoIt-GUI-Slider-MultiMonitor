@@ -322,3 +322,26 @@ Func _GetVisibleSliverRect($aMarker, $sParkedSide, $fVisible)
     EndSwitch
     Return $aSliver
 EndFunc
+
+; Der Punkt eines geparkten Fensters, der auf seinem Monitor liegt: das letzte
+; Pixel der Kante, die sichtbar bleibt. Die Mitte des Fensters hängt über den
+; Nachbarn, wenn der an die Parkkante grenzt - von dort gehört das Fenster zu
+; dem falschen Monitor.
+; Gibt [X, Y] zurück.
+Func _GetParkEdgePoint($aPos, $sParkedSide)
+    Local $iX = $aPos[0] + $aPos[2] / 2
+    Local $iY = $aPos[1] + $aPos[3] / 2
+    Switch $sParkedSide
+        Case $POS_LEFT
+            $iX = $aPos[0] + $aPos[2] - 1
+        Case $POS_RIGHT
+            $iX = $aPos[0]
+        Case $POS_TOP
+            $iY = $aPos[1] + $aPos[3] - 1
+        Case $POS_BOTTOM
+            $iY = $aPos[1]
+    EndSwitch
+
+    Local $aPoint[2] = [$iX, $iY]
+    Return $aPoint
+EndFunc

@@ -21,8 +21,8 @@ from visual_layout_model import (
     CANVAS_HEIGHT, CANVAS_WIDTH, FOOTER_PAD, HINT_HEIGHT, INFO_HEIGHT,
     INFO_TOP, INFO_WIDTH, LEGEND_COLUMNS, LEGEND_ROW_HEIGHT, MAP_TOP,
     MARGIN_X, MAX_SCALE, MIN_SCALE, hint_row, hit_test, info_button_rect,
-    legend_cells, legend_rows, map_band, visible_sliver, visual_layout,
-    window_marker,
+    legend_cells, legend_rows, map_band, park_edge_point, visible_sliver,
+    visual_layout, window_marker,
 )
 
 # Two monitors with a gap between them
@@ -259,6 +259,19 @@ class MarkerTests(unittest.TestCase):
         marker = window_marker(RECT, 0.3, 0.2, 0.01, 0.5, "Left")  # 0.92 px wide
         x, _y, w, _h = visible_sliver(marker, "Left", 0.7)
         self.assertAlmostEqual(x + w, marker[0] + marker[2])
+
+    def test_park_point_on_parked_edge(self):
+        # Parked at the right edge of a monitor the middle of the window
+        # already lies on the neighbour that shares the edge.
+        parked = (1912, 390, 400, 300)
+        self.assertEqual(park_edge_point(parked, "Right"), (1912, 540))
+        self.assertEqual(park_edge_point(parked, "Left"), (2311, 540))
+        self.assertEqual(park_edge_point(parked, "Top"), (2112, 689))
+        self.assertEqual(park_edge_point(parked, "Bottom"), (2112, 390))
+
+    def test_unknown_park_side_keeps_middle(self):
+        self.assertEqual(park_edge_point((1912, 390, 400, 300), "Center"),
+                         (2112, 540))
 
 
 def main() -> int:

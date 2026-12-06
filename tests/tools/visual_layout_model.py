@@ -161,3 +161,25 @@ def visible_sliver(marker, side, pixels):
     pixels = min(pixels, marker[3])
     y = marker[1] if side == "Top" else marker[1] + marker[3] - pixels
     return marker[0], y, marker[2], pixels
+
+
+def park_edge_point(pos, side):
+    """_GetParkEdgePoint(): the point of a parked window that lies on its
+    monitor - the last pixel of the edge that stays visible.
+
+    ``pos`` is the window the way WinGetPos() returns it: (x, y, width,
+    height). The middle of a parked window hangs over the neighbour when
+    that one shares the park edge, so the middle cannot tell which monitor
+    the window is parked on. Any other side keeps the middle.
+    """
+    x = pos[0] + pos[2] / 2
+    y = pos[1] + pos[3] / 2
+    if side == "Left":
+        x = pos[0] + pos[2] - 1
+    elif side == "Right":
+        x = pos[0]
+    elif side == "Top":
+        y = pos[1] + pos[3] - 1
+    elif side == "Bottom":
+        y = pos[1]
+    return x, y
