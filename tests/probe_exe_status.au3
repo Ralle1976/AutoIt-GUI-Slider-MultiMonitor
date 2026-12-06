@@ -109,7 +109,12 @@ Else
     ; The copy does not stay behind
     _SmokeClose($hMain)
 EndIf
-If ProcessWaitClose($iPid, 5) = 0 Then ProcessClose($iPid)
+; The copy gets five seconds to end
+Local $tEnd = TimerInit()
+While ProcessExists($iPid) <> 0 And TimerDiff($tEnd) < 5000
+    Sleep(100)
+WEnd
+If ProcessExists($iPid) <> 0 Then ProcessClose($iPid)
 _ProbeClean($sSettings)
 ConsoleWrite("PROBE: === done ===" & @CRLF)
 Exit 0
