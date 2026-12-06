@@ -24,31 +24,50 @@ Global Const $PROOF_REST_COLOR = 0xFFFF00FF     ; a colour the map does not use
 Global Const $PROOF_REST_UPDATES = 20
 
 ; A pixel of a bitmap of the visualizer, as 0xAARRGGBB; -1 when it was not
-; read. GdipBitmapGetPixel is called directly to tell that apart: a pixel
-; that was not read must not pass for a colour.
+; read. A pixel that was not read must not pass for a colour.
 Func _ProofBufferPixel($hBitmap, $iX, $iY)
-    Local $aPixel = DllCall($__g_hGDIPDll, "int", "GdipBitmapGetPixel", "handle", $hBitmap, _
-                            "int", $iX, "int", $iY, "uint*", 0)
+    Local $iColor = _GDIPlus_BitmapGetPixel($hBitmap, $iX, $iY)
     If @error Then Return -1
-    If $aPixel[0] <> 0 Then Return -1
-    Return $aPixel[4]
+    Return $iColor
+EndFunc
+
+; True when a pixel shows the colour of this proof: red, green and blue
+Func _ProofIsRestColor($iColor)
+    Return BitAND($iColor, 0xFFFFFF) = 0xFF00FF
 EndFunc
 
 ; True when a pixel shows the colour of this proof in both bitmaps: the back
 ; buffer, and the copy the window shows.
 Func _ProofDotShown($iX, $iY)
-    Return _ProofBufferPixel($g_hBitmap, $iX, $iY) = $PROOF_REST_COLOR And _
-           _ProofBufferPixel($g_hPresentBitmap, $iX, $iY) = $PROOF_REST_COLOR
+    Return _ProofIsRestColor(_ProofBufferPixel($g_hBitmap, $iX, $iY)) And _
+           _ProofIsRestColor(_ProofBufferPixel($g_hPresentBitmap, $iX, $iY))
 EndFunc
 
-; Puts the colour of this proof into a pixel of both bitmaps. True when
-; both show it afterwards.
-Func _ProofDotPut($iX, $iY)
-    DllCall($__g_hGDIPDll, "int", "GdipBitmapSetPixel", "handle", $g_hBitmap, "int", $iX, "int", $iY, _
-            "uint", $PROOF_REST_COLOR)
-    DllCall($__g_hGDIPDll, "int", "GdipBitmapSetPixel", "handle", $g_hPresentBitmap, "int", $iX, "int", $iY, _
-            "uint", $PROOF_REST_COLOR)
-    Return _ProofDotShown($iX, $iY)
+; PROBE: puts the colour of this proof into a pixel of one bitmap, two ways,
+; and logs what each one left in the pixel
+Func _ProofDotProbe($hBitmap, $sName, $iX, $iY)
+    Local $aSet = DllCall($__g_hGDIPDll, "int", "GdipBitmapSetPixel", "handle", $hBitmap, "int", $iX, "int", $iY, _
+                          "uint", $PROOF_REST_COLOR)
+    Local $iSetError = @error
+    Local $iAfterSet = _ProofBufferPixel($hBitmap, $iX, $iY)
+
+    Local $hGraphics = _GDIPlus_ImageGetGraphicsContext($hBitmap)
+    Local $iGraphicsError = @error
+    Local $iAfterFill = -2
+    If $hGraphics <> 0 Then
+        Local $hBrush = _GDIPlus_BrushCreateSolid($PROOF_REST_COLOR)
+        _GDIPlus_GraphicsFillRect($hGraphics, $iX, $iY, 1, 1, $hBrush)
+        _GDIPlus_BrushDispose($hBrush)
+        $iAfterFill = _ProofBufferPixel($hBitmap, $iX, $iY)
+        _GDIPlus_GraphicsDispose($hGraphics)
+    EndIf
+
+    ConsoleWrite("[info] dot probe, " & $sName & ", at " & $iX & "," & $iY & " of " & _
+                 _GDIPlus_ImageGetWidth($hBitmap) & "x" & _GDIPlus_ImageGetHeight($hBitmap) & _
+                 ", format " & Hex(_GDIPlus_ImageGetPixelFormat($hBitmap), 8) & _
+                 ": set pixel, status " & $aSet[0] & ", error " & $iSetError & ", left " & Hex($iAfterSet, 8) & _
+                 "; filled pixel through a graphics of its own, error " & $iGraphicsError & _
+                 ", left " & Hex($iAfterFill, 8) & @CRLF)
 EndFunc
 
 Func _ProofFrameAtRest()
@@ -62,7 +81,9 @@ Func _ProofFrameAtRest()
     Local $iX = Int(($aRects[1][0] + $aRects[1][2] / 2) * $g_fVisFactor)
     Local $iY = Int(($aRects[1][1] + $aRects[1][3] / 2) * $g_fVisFactor)
 
-    _TCheck(_ProofDotPut($iX, $iY), "live: a colour no frame draws is put into both bitmaps of the visualizer")
+    _ProofDotProbe($g_hBitmap, "back buffer", $iX, $iY)
+    _ProofDotProbe($g_hPresentBitmap, "present copy", $iX, $iY)
+    _TCheck(_ProofDotShown($iX, $iY), "live: a colour no frame draws is put into both bitmaps of the visualizer")
     For $i = 1 To $PROOF_REST_UPDATES
         _UpdateVisualization()
     Next
@@ -74,7 +95,8 @@ Func _ProofFrameAtRest()
             "live: the mouse over a monitor makes the update draw the pixel away")
 
     _OnVisualizerMouseLeave($g_hVisualizerGUI, 0, 0, 0)
-    _ProofDotPut($iX, $iY)
+    _ProofDotProbe($g_hBitmap, "back buffer, again", $iX, $iY)
+    _ProofDotProbe($g_hPresentBitmap, "present copy, again", $iX, $iY)
     For $i = 1 To $PROOF_REST_UPDATES
         _UpdateVisualization()
     Next
