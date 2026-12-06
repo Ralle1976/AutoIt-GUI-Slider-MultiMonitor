@@ -358,6 +358,11 @@ Else
         _SmokeCapture($hMain, "exe-main", 0)
         _SmokeCheckButtons($hMain, "exe-main")
         _SmokeMainOnScreen($hMain, "exe-main")
+        Local $iGreen = 0
+        Local $aGreen = _SmokeStatusInImage($hMain, "exe-main", $iGreen)
+        _SmokeCheckStatus($hMain, "exe-main", $iGreen, $aGreen)
+        _SmokeStatusOnScreen($hMain, "exe-main", $aGreen)
+        If $iGreen < $SMOKE_STATUS_GREEN Then _SmokeStatusWhy($hMain, "exe-main")
 
         Local $aBefore = WinGetPos($hMain)
         Local $iMoving = 0

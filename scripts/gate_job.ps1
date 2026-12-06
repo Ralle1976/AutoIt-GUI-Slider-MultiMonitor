@@ -279,6 +279,20 @@ if (Set-Mutation "src\modules\Visualization.au3" $compared ('    ; ' + $compared
 } else { $script:Keep = $true }
 Say ("RED-REST: " + $redrest + " (a frame at every update, live and smoke)")
 
+# Red run 10: the status line of the main window says nothing. The smoke
+# reads the image of the compiled app for the green of the line and has to
+# say so; it had looked for the buttons only, and an image with every
+# button and no status line passed
+$redstatus = "skipped"
+if (Set-Mutation "src\modules\GUIControl.au3" '    _UpdateStatus("Bereit", 0x00FF00)' '    _UpdateStatus("", 0x00FF00)') {
+    $exe = Join-Path $redDir "status\GUI-Slider.exe"
+    if ((Build-Exe "build-red-status" $exe "/x64") -eq "ok") {
+        $redstatus = Red-Run "red-status-smoke" $smokeScript ('"' + $exe + '"') 240 "^\[FAIL\] exe-main: the image shows the status line of the main window"
+    } else { $redstatus = "not built" }
+} else { $script:Keep = $true }
+Undo-Mutation "src\modules\GUIControl.au3"
+Say ("RED-STATUS: " + $redstatus + " (the status line says nothing, smoke)")
+
 $restored = @(git -C $repo status --short).Count
 Say ("RESTORED: " + $restored)
 Start-Sleep -Seconds 6
@@ -294,5 +308,5 @@ if ($script:Keep) {
     if (Test-Path $work) { $removed = $false }
 }
 if ($script:Push -eq "") { $script:Push = "none" }
-Say ("FINAL: git " + $git + " | gate " + $verdict + " au3check " + $clean + " tests " + $testsOk + " | render " + $render + $(if ($renderOk) { " green" } else { " NOT GREEN" }) + " | live " + $live + $(if ($liveOk) { " green" } else { " NOT GREEN" }) + " | red-draw " + $red + " | red-font " + $redfont + " | build " + $build + " | smoke " + $smoke + " | red-gui " + $redgui + " | red-repaint " + $redrepaint + " | red-frame " + $redframe + " | red-number " + $rednumber + " | red-buttons " + $redbuttons + " | red-paint " + $redpaint + " | red-rest " + $redrest + " | restored " + $restored + " | push " + $script:Push + " | stale-app " + $stale.Count + " left " + $left.Count + " work-removed " + $removed)
+Say ("FINAL: git " + $git + " | gate " + $verdict + " au3check " + $clean + " tests " + $testsOk + " | render " + $render + $(if ($renderOk) { " green" } else { " NOT GREEN" }) + " | live " + $live + $(if ($liveOk) { " green" } else { " NOT GREEN" }) + " | red-draw " + $red + " | red-font " + $redfont + " | build " + $build + " | smoke " + $smoke + " | red-gui " + $redgui + " | red-repaint " + $redrepaint + " | red-frame " + $redframe + " | red-number " + $rednumber + " | red-buttons " + $redbuttons + " | red-paint " + $redpaint + " | red-rest " + $redrest + " | red-status " + $redstatus + " | restored " + $restored + " | push " + $script:Push + " | stale-app " + $stale.Count + " left " + $left.Count + " work-removed " + $removed)
 exit 0
