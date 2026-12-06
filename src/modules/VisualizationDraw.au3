@@ -14,6 +14,12 @@
 ; Ressourcen werden in jeder Funktion direkt wieder freigegeben; die
 ; Font-Familie wird EINMAL erzeugt und in _CloseVisualization() über
 ; _ReleaseFontFamily() freigegeben.
+; Die Koordinaten sind Einheiten des Layouts (VisualizationLayout.au3), nicht
+; Pixel des Fensters - die Welt-Transformation in Visualization.au3 staucht
+; oder streckt sie. Schriften entstehen deshalb nur in Pixeln
+; (_CreateVisualizerFont): In Punkt rechnet GDI+ sie über das DPI des
+; Prozesses um, und bei 200 % Anzeigeskalierung war jeder Text doppelt so
+; groß wie sein Platz im Layout.
 
 ; Windows 11 Farben
 Global Const $COLOR_WIN11_BG = 0xFFF3F3F3        ; Heller Hintergrund
@@ -45,6 +51,19 @@ Func _ReleaseFontFamily()
     EndIf
 EndFunc
 
+; Eine Schrift des Visualizers. $iPoints ist die Größe, die das Layout für
+; die Schrift plant - wie GDI+ sie bei 100 % Anzeigeskalierung zeichnet.
+; GdipCreateFont bekommt sie aber in Pixeln: In Punkt gerechnet wächst der
+; Text mit dem DPI des Prozesses. Die Einheit Pixel gibt keine UDF des
+; Standard-Include her, deshalb der direkte Aufruf (2 = UnitPixel).
+Func _CreateVisualizerFont($iPoints, $iStyle)
+    Local $aFont = DllCall($__g_hGDIPDll, "int", "GdipCreateFont", "handle", _GetFontFamily(), _
+                           "float", $iPoints * 4 / 3, "int", $iStyle, "int", 2, "handle*", 0)
+    If @error Then Return 0
+    If $aFont[0] <> 0 Then Return 0
+    Return $aFont[5]
+EndFunc
+
 ; Zeichnet die Windows 11 Style Visualisierung
 Func _DrawVisualization()
     If Not IsHWnd($g_hVisualizerGUI) Then Return
@@ -67,11 +86,10 @@ EndFunc
 Func _DrawTitle()
     Local $aInfo = _GetInfoButtonRect()
 
-    Local $hFamily = _GetFontFamily()
     Local $hBrush = _GDIPlus_BrushCreateSolid(0xFF000000) ; Schwarz
     Local $hBrushGray = _GDIPlus_BrushCreateSolid($COLOR_WIN11_SUBTITLE)
-    Local $hFont = _GDIPlus_FontCreate($hFamily, 14, 0)
-    Local $hFontSmall = _GDIPlus_FontCreate($hFamily, 11, 0)
+    Local $hFont = _CreateVisualizerFont(14, 0)
+    Local $hFontSmall = _CreateVisualizerFont(11, 0)
     Local $hFormat = _GDIPlus_StringFormatCreate()
 
     ; Der Text endet vor dem Info-Button
@@ -127,10 +145,22 @@ Func _DrawMonitors()
 
         ; Zeichne Monitor-Rechteck mit abgerundeten Ecken
         _DrawRoundedRectangle($iX, $iY, $iW, $iH, 6, $iMonitorColor, $COLOR_WIN11_BORDER)
-
-        ; Zeichne große Monitor-Nummer
-        _DrawMonitorNumber($i, $iX, $iY, $iW, $iH)
     Next
+
+    ; Die Nummern weichen dem Marker des Slider-Fensters: Der wird erst als
+    ; Nächstes gezeichnet, aber halbtransparent - eine Nummer in der Ecke,
+    ; die das Fenster gerade einnimmt, sähe man durch ihn hindurch.
+    Local $aMarker = _GetWindowMarker()
+    Local $bMarker = IsArray($aMarker)
+    If $bMarker Then _GDIPlus_GraphicsSetClipRect($g_hBackBuffer, $aMarker[0], $aMarker[1], _
+                                                  $aMarker[2], $aMarker[3], 4)   ; 4 = ausgenommen
+
+    For $i = 1 To $aRects[0][0]
+        If $aRects[$i][2] > 0 And $aRects[$i][3] > 0 Then
+            _DrawMonitorNumber($i, $aRects[$i][0], $aRects[$i][1], $aRects[$i][2], $aRects[$i][3])
+        EndIf
+    Next
+    If $bMarker Then _GDIPlus_GraphicsResetClip($g_hBackBuffer)
 EndFunc
 
 ; Zeichnet ein Rechteck mit abgerundeten Ecken
@@ -167,7 +197,9 @@ Func _DrawRoundedRectangle($iX, $iY, $iW, $iH, $iRadius, $iFillColor, $iBorderCo
     _GDIPlus_PathDispose($hPath)
 EndFunc
 
-; Zeichnet die große Monitor-Nummer, so groß wie das Rechteck sie trägt.
+; Zeichnet die große Monitor-Nummer oben links in ihrem Rechteck, so groß
+; wie das Rechteck sie trägt. In der Mitte stand sie genau dort, wo der
+; Marker eines zentrierten Fensters liegt, und ragte an ihm hervor.
 ; Auflösung und Skalierung stehen in der Legende.
 Func _DrawMonitorNumber($iMonitor, $iX, $iY, $iW, $iH)
     Local $iEdge = _Min($iW, $iH)
@@ -177,20 +209,33 @@ Func _DrawMonitorNumber($iMonitor, $iX, $iY, $iW, $iH)
     If $iFontSize < 11 Then $iFontSize = 11
     If $iFontSize > 60 Then $iFontSize = 60
 
-    Local $hFont = _GDIPlus_FontCreate(_GetFontFamily(), $iFontSize, 1)
+    Local $hFont = _CreateVisualizerFont($iFontSize, 1)
 
     ; Text-Schatten für bessere Lesbarkeit
     Local $hBrushShadow = _GDIPlus_BrushCreateSolid(0x80000000)
     Local $hBrushText = _GDIPlus_BrushCreateSolid(0xFFFFFFFF)
 
+    ; Ein neues Format beginnt links oben
     Local $hFormat = _GDIPlus_StringFormatCreate()
-    _GDIPlus_StringFormatSetAlign($hFormat, 1)      ; Center horizontal
-    _GDIPlus_StringFormatSetLineAlign($hFormat, 1)  ; Center vertical
 
-    Local $tLayoutShadow = _GDIPlus_RectFCreate($iX + 2, $iY + 2, $iW, $iH)
+    ; Abstand der Ziffer von der Ecke: ein Zwölftel der kurzen Seite. Über
+    ; einer Ziffer lässt Segoe UI rund 0,38 ihrer Größe frei - der Streifen
+    ; geht vom Abstand ab, sonst stünde die Ziffer tiefer als links.
+    Local $iPad = Int($iEdge / 12)
+    If $iPad < 3 Then $iPad = 3
+    Local $iTextY = $iY + $iPad - Int($iFontSize * 4 / 3 * 0.38)
+    ; GDI+ schneidet Text am Rechteck ab, in das er gezeichnet wird. Das hier
+    ; reicht bis zum unteren Rand und nimmt eine Zeile der Schrift auf: In
+    ; einem kleinen Rechteck war die Ziffer unten und rechts abgeschnitten.
+    ; Die Ziffer selbst bleibt immer im Rechteck des Monitors.
+    Local $iRoomW = $iW - $iPad
+    Local $iRoomH = $iH - 2 * $iPad
+    If $iRoomH < $iFontSize * 2 Then $iRoomH = $iFontSize * 2
+
+    Local $tLayoutShadow = _GDIPlus_RectFCreate($iX + $iPad + 2, $iTextY + 2, $iRoomW, $iRoomH)
     _GDIPlus_GraphicsDrawStringEx($g_hBackBuffer, String($iMonitor), $hFont, $tLayoutShadow, $hFormat, $hBrushShadow)
 
-    Local $tLayout = _GDIPlus_RectFCreate($iX, $iY, $iW, $iH)
+    Local $tLayout = _GDIPlus_RectFCreate($iX + $iPad, $iTextY, $iRoomW, $iRoomH)
     _GDIPlus_GraphicsDrawStringEx($g_hBackBuffer, String($iMonitor), $hFont, $tLayout, $hFormat, $hBrushText)
 
     _GDIPlus_FontDispose($hFont)
@@ -199,21 +244,19 @@ Func _DrawMonitorNumber($iMonitor, $iX, $iY, $iW, $iH)
     _GDIPlus_StringFormatDispose($hFormat)
 EndFunc
 
-; Zeichnet das Slider-Fenster auf seinem Monitor: grün umrandet, solange es
-; im Monitor liegt. Ausgefahren sitzt der orange Rahmen an der Kante, an der
-; es parkt - der gelbe Streifen ist der Rand, der sichtbar bleibt.
-Func _DrawGUIWindow()
-    If Not IsHWnd($g_hMainGUI) Then Return
+; Rechteck des Markers des Slider-Fensters in der Karte, mit der Nummer des
+; Monitors, auf dem er liegt: [X, Y, Breite, Höhe, Monitor] - oder 0.
+; Ausgefahren ist das der Monitor an der Parkkante: Die Mitte des Fensters
+; hängt über den Nachbarn, wenn der an diese Kante grenzt.
+Func _GetWindowMarker()
+    If Not IsHWnd($g_hMainGUI) Then Return 0
 
     Local $aPos = WinGetPos($g_hMainGUI)
-    If Not IsArray($aPos) Then Return
+    If Not IsArray($aPos) Then Return 0
 
     Local $aRects = 0
-    If Not _BuildVisualLayout($aRects) Then Return
+    If Not _BuildVisualLayout($aRects) Then Return 0
 
-    ; Monitor bestimmen, auf dem die GUI aktuell liegt. Ausgefahren ist es der
-    ; an der Parkkante: Die Mitte des Fensters hängt über den Nachbarn, wenn
-    ; der an diese Kante grenzt.
     Local $iMonitor = 0
     If $g_bWindowIsOut Then
         Local $aPark = _GetParkEdgePoint($aPos, $g_sWindowIsAt)
@@ -222,11 +265,11 @@ Func _DrawGUIWindow()
         $iMonitor = _GetMonitorAtPoint($aPos[0] + $aPos[2] / 2, $aPos[1] + $aPos[3] / 2)
     EndIf
     If $iMonitor < 1 Or $iMonitor > $aRects[0][0] Then $iMonitor = $g_iCurrentScreenNumber
-    If $iMonitor < 1 Or $iMonitor > $aRects[0][0] Then Return
+    If $iMonitor < 1 Or $iMonitor > $aRects[0][0] Then Return 0
 
     Local $iMonWidth = $g_aMonitors[$iMonitor][0]
     Local $iMonHeight = $g_aMonitors[$iMonitor][1]
-    If $iMonWidth <= 0 Or $iMonHeight <= 0 Then Return
+    If $iMonWidth <= 0 Or $iMonHeight <= 0 Then Return 0
 
     Local $sParkedSide = ""
     If $g_bWindowIsOut Then $sParkedSide = $g_sWindowIsAt
@@ -236,6 +279,17 @@ Func _DrawGUIWindow()
         ($aPos[0] - $g_aMonitors[$iMonitor][2]) / $iMonWidth, _
         ($aPos[1] - $g_aMonitors[$iMonitor][3]) / $iMonHeight, _
         $aPos[2] / $iMonWidth, $aPos[3] / $iMonHeight, $sParkedSide)
+
+    Local $aWithMonitor[5] = [$aMarker[0], $aMarker[1], $aMarker[2], $aMarker[3], $iMonitor]
+    Return $aWithMonitor
+EndFunc
+
+; Zeichnet das Slider-Fenster auf seinem Monitor: grün umrandet, solange es
+; im Monitor liegt. Ausgefahren sitzt der orange Rahmen an der Kante, an der
+; es parkt - der gelbe Streifen ist der Rand, der sichtbar bleibt.
+Func _DrawGUIWindow()
+    Local $aMarker = _GetWindowMarker()
+    If Not IsArray($aMarker) Then Return
 
     Local $iFrameColor = $COLOR_MARKER_IN, $iFillColor = $COLOR_MARKER_IN_FILL
     If $g_bWindowIsOut Then
@@ -253,7 +307,7 @@ Func _DrawGUIWindow()
     ; Der sichtbare Rand liegt über dem Rahmen, damit er auch in einem
     ; schmalen Marker vollständig zu sehen ist
     If $g_bWindowIsOut Then
-        Local $aEdge = _GetVisibleSliverRect($aMarker, $sParkedSide, $g_iVisibleEdgePixels * $g_fScale)
+        Local $aEdge = _GetVisibleSliverRect($aMarker, $g_sWindowIsAt, $g_iVisibleEdgePixels * $g_fScale)
         Local $hBrushEdge = _GDIPlus_BrushCreateSolid($COLOR_MARKER_EDGE)
         _GDIPlus_GraphicsFillRect($g_hBackBuffer, $aEdge[0], $aEdge[1], $aEdge[2], $aEdge[3], $hBrushEdge)
         _GDIPlus_BrushDispose($hBrushEdge)
@@ -277,10 +331,9 @@ Func _DrawMonitorLegend()
     Local $iRows = _GetLegendRows($iCount)
     If $iRows = 0 Then Return
 
-    Local $hFamily = _GetFontFamily()
-    Local $hFont = _GDIPlus_FontCreate($hFamily, 9, 0)
-    Local $hFontBold = _GDIPlus_FontCreate($hFamily, 9, 1)
-    Local $hFontHint = _GDIPlus_FontCreate($hFamily, 8, 0)
+    Local $hFont = _CreateVisualizerFont(9, 0)
+    Local $hFontBold = _CreateVisualizerFont(9, 1)
+    Local $hFontHint = _CreateVisualizerFont(8, 0)
     Local $hBrush = _GDIPlus_BrushCreateSolid(0xFF1A1A1A)
     Local $hBrushGray = _GDIPlus_BrushCreateSolid($COLOR_WIN11_SUBTITLE)
     Local $hBrushCurrent = _GDIPlus_BrushCreateSolid($COLOR_WIN11_SELECTED)
@@ -324,7 +377,7 @@ Func _DrawInfoButton()
 
     _DrawRoundedRectangle($aInfo[0], $aInfo[1], $aInfo[2], $aInfo[3], 4, 0xFFE5E5E5, 0xFFCCCCCC)
 
-    Local $hFont = _GDIPlus_FontCreate(_GetFontFamily(), 10, 0)
+    Local $hFont = _CreateVisualizerFont(10, 0)
     Local $hBrush = _GDIPlus_BrushCreateSolid(0xFF000000)
     Local $hFormat = _GDIPlus_StringFormatCreate()
     _GDIPlus_StringFormatSetAlign($hFormat, 1)

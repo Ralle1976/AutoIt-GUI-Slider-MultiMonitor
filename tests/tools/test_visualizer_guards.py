@@ -5,7 +5,9 @@
 keep the layout the models describe: one shared layout for drawing and hit
 testing, one common factor over the real arrangement of the monitors, the
 DPI as label text only, and the marker of the slider window inside its
-monitor. The guards over the slider core live in test_source_guards.py.
+monitor. Texts and window carry the display scaling, the drawing stays in
+units of the layout. The guards over the slider core live in
+test_source_guards.py.
 
 Run:  python tests/tools/test_visualizer_guards.py
 """
@@ -127,7 +129,44 @@ class VisualizerGuardTests(unittest.TestCase):
         # neighbour - the marker was drawn there, away from its visible edge.
         self.assertIn("Func _GetParkEdgePoint(", read_source(LAYOUT))
         self.assertIn("_GetParkEdgePoint($aPos, $g_sWindowIsAt)",
-                      body(read_source(DRAW), "_DrawGUIWindow"))
+                      body(read_source(DRAW), "_GetWindowMarker"))
+
+    def test_fonts_are_pixels(self):
+        # A font in points grew with the DPI of the process: at 200 % display
+        # scaling every text was twice its box in the fixed 600x400 layout.
+        for path in (DRAW, VISUALIZER):
+            self.assertNotIn("_GDIPlus_FontCreate(", read_source(path))
+        create = body(read_source(DRAW), "_CreateVisualizerFont")
+        self.assertIn('"GdipCreateFont"', create, "no UDF creates a font in pixels")
+        self.assertIn("$iPoints * 4 / 3", create, "a point is 4/3 of a pixel at 100 %")
+        self.assertRegex(create, r'"int",\s*2,\s*"handle\*",\s*0\)', "unit 2 is the pixel")
+
+    def test_window_and_drawing_keep_step(self):
+        # Window, image and texts carry the display scaling, the drawing
+        # counts in units of the layout, and the mouse messages come in
+        # pixels of the window.
+        control = read_source(VISUALIZER)
+        init = body(control, "_InitVisualization")
+        self.assertIn("_VisPixels($g_iVisWidth)", init, "the window counts in pixels")
+        self.assertIn("_GDIPlus_MatrixScale($hMatrix, $g_fVisFactor, $g_fVisFactor)", init)
+        self.assertIn("_GDIPlus_GraphicsSetTransform($g_hBackBuffer, $hMatrix)", init,
+                      "the drawing stays in units of the layout")
+        for name in ("_OnVisualizerClick", "_OnVisualizerMouseMove"):
+            handler = body(control, name)
+            self.assertIn("_VisUnits($iX)", handler, name)
+            self.assertIn("_VisUnits($iY)", handler, name)
+
+    def test_number_yields_to_the_marker(self):
+        # The number sat in the middle of the monitor, under the translucent
+        # marker of a centred window, and stuck out around it.
+        draw = read_source(DRAW)
+        self.assertNotIn("_GDIPlus_StringFormatSetLineAlign(", body(draw, "_DrawMonitorNumber"))
+        monitors = body(draw, "_DrawMonitors")
+        clip = monitors.index("_GDIPlus_GraphicsSetClipRect(")
+        number = monitors.index("_DrawMonitorNumber(")
+        reset = monitors.index("_GDIPlus_GraphicsResetClip(")
+        self.assertLess(clip, number)
+        self.assertLess(number, reset)
 
     def test_shadows_before_monitors(self):
         # A shadow reaches two pixels past its monitor. Drawn monitor by

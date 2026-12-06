@@ -16,9 +16,41 @@
 ; ==========================================
 ; Lebenszyklus (Init/Update/Close), Fensternachrichten und Info-Anzeige.
 ; Die Geometrie liegt in VisualizationLayout.au3, das Zeichnen in
-; VisualizationDraw.au3.
+; VisualizationDraw.au3 - beide rechnen in den Einheiten des Layouts
+; (600x400). Fenster, Bild und Schriften tragen die Anzeigeskalierung des
+; Monitors: $g_fVisFactor streckt das Bild, die Welt-Transformation staucht
+; das Zeichnen zurück.
 
 Global $g_bGDIPlusStarted = False
+
+; Faktor zwischen den Pixeln des Fensters und den Einheiten des Layouts:
+; 1 bei 100 % Anzeigeskalierung, 2 bei 200 %. 0 heißt: beim nächsten Start
+; neu bestimmen. Ohne ihn wuchs das Fenster nicht mit, der Text in Punkt
+; aber schon - bei 200 % war jedes Wort doppelt so groß wie sein Platz.
+Global $g_fVisFactor = 0
+
+; Die Anzeigeskalierung des primären Monitors, auf dem das Fenster steht.
+; 1, wenn Windows sie nicht sagt; nie kleiner als 1, Text soll nicht schrumpfen.
+Func _GetVisualizerFactor()
+    Local $iDpi = _GetMonitorDpi(_GetPrimaryMonitor())
+    If $iDpi <= 0 Then Return 1.0
+
+    Local $fFactor = $iDpi / $DPI_DEFAULT
+    If $fFactor < 1.0 Then $fFactor = 1.0
+    If $fFactor > 5.0 Then $fFactor = 5.0
+    Return $fFactor
+EndFunc
+
+; Einheiten des Layouts in Pixel des Fensters, gerundet
+Func _VisPixels($iUnits)
+    Return Int($iUnits * $g_fVisFactor + 0.5)
+EndFunc
+
+; Pixel des Fensters in Einheiten des Layouts, abgerundet: Jeder Pixel liegt
+; ganz in dem Rechteck, auf das er zeigt
+Func _VisUnits($iPixels)
+    Return Int($iPixels / $g_fVisFactor)
+EndFunc
 
 ; Initialisiert die Windows 11 Style Visualisierung
 Func _InitVisualization()
@@ -33,8 +65,13 @@ Func _InitVisualization()
         $g_bGDIPlusStarted = True
     EndIf
 
+    ; Fenster und Bild in der Anzeigeskalierung: bei 200 % 1200x800 Pixel
+    If $g_fVisFactor <= 0 Then $g_fVisFactor = _GetVisualizerFactor()
+    Local $iWindowWidth = _VisPixels($g_iVisWidth)
+    Local $iWindowHeight = _VisPixels($g_iVisHeight)
+
     ; Visualisierungs-GUI erstellen
-    $g_hVisualizerGUI = GUICreate("Anzeigeeinstellungen - GUI Slider", $g_iVisWidth, $g_iVisHeight, -1, -1, _
+    $g_hVisualizerGUI = GUICreate("Anzeigeeinstellungen - GUI Slider", $iWindowWidth, $iWindowHeight, -1, -1, _
                                   BitOR($WS_POPUP, $WS_BORDER), BitOR($WS_EX_TOOLWINDOW, $WS_EX_TOPMOST))
 
     If Not IsHWnd($g_hVisualizerGUI) Then
@@ -44,7 +81,7 @@ Func _InitVisualization()
 
     ; GDI+ Objekte erstellen
     $g_hGraphics = _GDIPlus_GraphicsCreateFromHWND($g_hVisualizerGUI)
-    $g_hBitmap = _GDIPlus_BitmapCreateFromGraphics($g_iVisWidth, $g_iVisHeight, $g_hGraphics)
+    $g_hBitmap = _GDIPlus_BitmapCreateFromGraphics($iWindowWidth, $iWindowHeight, $g_hGraphics)
     $g_hBackBuffer = _GDIPlus_ImageGetGraphicsContext($g_hBitmap)
 
     If $g_hGraphics = 0 Or $g_hBitmap = 0 Or $g_hBackBuffer = 0 Then
@@ -57,12 +94,18 @@ Func _InitVisualization()
     _GDIPlus_GraphicsSetSmoothingMode($g_hBackBuffer, 4) ; SmoothingModeAntiAlias8x8
     _GDIPlus_GraphicsSetTextRenderingHint($g_hBackBuffer, 5) ; TextRenderingHintAntiAliasGridFit
 
+    ; Alles Gezeichnete streckt die Welt-Transformation auf das Bild
+    Local $hMatrix = _GDIPlus_MatrixCreate()
+    _GDIPlus_MatrixScale($hMatrix, $g_fVisFactor, $g_fVisFactor)
+    _GDIPlus_GraphicsSetTransform($g_hBackBuffer, $hMatrix)
+    _GDIPlus_MatrixDispose($hMatrix)
+
     ; Skalierung berechnen
     _CalculateScale()
 
     ; GUI positionieren (rechts unten)
-    Local $iX = @DesktopWidth - $g_iVisWidth - 20
-    Local $iY = @DesktopHeight - $g_iVisHeight - 60
+    Local $iX = @DesktopWidth - $iWindowWidth - 20
+    Local $iY = @DesktopHeight - $iWindowHeight - 60
     WinMove($g_hVisualizerGUI, "", $iX, $iY)
 
     ; Message-Handler registrieren
@@ -76,7 +119,8 @@ Func _InitVisualization()
     ; WICHTIG: Sofort die erste Visualisierung zeichnen
     _UpdateVisualization()
 
-    _LogInfo("Windows 11 Style Monitor-Visualisierung initialisiert und gezeichnet")
+    _LogInfo("Windows 11 Style Monitor-Visualisierung initialisiert und gezeichnet: " & _
+             $iWindowWidth & "x" & $iWindowHeight & " Pixel, Faktor " & $g_fVisFactor)
     Return True
 EndFunc
 
@@ -131,6 +175,9 @@ Func _CloseVisualization()
         _GDIPlus_Shutdown()
         $g_bGDIPlusStarted = False
     EndIf
+
+    ; Der nächste Start misst die Anzeigeskalierung neu
+    $g_fVisFactor = 0
 EndFunc
 
 ; Click-Handler für Visualizer
@@ -139,6 +186,10 @@ Func _OnVisualizerClick($hWnd, $iMsg, $wParam, $lParam)
 
     Local $iX = BitAND($lParam, 0xFFFF)
     Local $iY = BitAND(BitShift($lParam, 16), 0xFFFF)
+
+    ; Die Nachricht zählt in Pixeln des Fensters, das Layout in seinen Einheiten
+    $iX = _VisUnits($iX)
+    $iY = _VisUnits($iY)
 
     ; Prüfe ob Info-Button geklickt wurde
     Local $aInfo = _GetInfoButtonRect()
@@ -164,6 +215,10 @@ Func _OnVisualizerMouseMove($hWnd, $iMsg, $wParam, $lParam)
 
     Local $iX = BitAND($lParam, 0xFFFF)
     Local $iY = BitAND(BitShift($lParam, 16), 0xFFFF)
+
+    ; Die Nachricht zählt in Pixeln des Fensters, das Layout in seinen Einheiten
+    $iX = _VisUnits($iX)
+    $iY = _VisUnits($iY)
 
     ; Welcher Monitor wird gehovert?
     Local $iHoverMonitor = _GetMonitorAtVisualizerPoint($iX, $iY)
@@ -199,7 +254,6 @@ Func _IdentifyMonitors()
     If $g_aMonitors[0][0] = 0 Then Return
 
     Local $aIdentifyGUIs[$g_aMonitors[0][0] + 1]
-    Local $hFamily = _GetFontFamily()
 
     For $i = 1 To $g_aMonitors[0][0]
         ; Erstelle transparentes Fenster für jeden Monitor
@@ -226,7 +280,7 @@ Func _IdentifyMonitors()
         _GDIPlus_GraphicsFillEllipse($hGraphic, 25, 25, 200, 200, $hBrushBg)
 
         ; Zeichne Monitor-Nummer
-        Local $hFont = _GDIPlus_FontCreate($hFamily, 100, 0)
+        Local $hFont = _CreateVisualizerFont(100, 0)
         Local $hBrush = _GDIPlus_BrushCreateSolid(0xFF000000)
         Local $hFormat = _GDIPlus_StringFormatCreate()
         _GDIPlus_StringFormatSetAlign($hFormat, 1)

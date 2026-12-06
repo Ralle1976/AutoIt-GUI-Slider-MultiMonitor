@@ -37,8 +37,9 @@ NATIVE_PREFIXES = (
 )
 NATIVE_FUNCTIONS = frozenset({
     "Abs", "BitAND", "BitOR", "BitShift", "Call", "ConsoleWrite", "Hex", "Int",
-    "IsArray", "IsDeclared", "IsHWnd", "MsgBox", "Opt", "ProcessList", "Ptr",
-    "Round", "SetError", "Sleep", "Sqrt", "UBound",
+    "IsArray", "IsDeclared", "IsHWnd", "IsStruct", "MsgBox", "Number", "Opt",
+    "ProcessClose", "ProcessExists", "ProcessList", "Ptr", "Round", "Run",
+    "SetError", "Sleep", "Sqrt", "StdoutRead", "UBound",
 })
 
 

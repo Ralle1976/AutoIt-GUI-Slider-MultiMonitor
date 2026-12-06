@@ -5,9 +5,10 @@
  real visualizer window, filled by the same functions the app uses - and
  checks the drawn pixels against the window they describe (proof_pixels.au3).
 
- capture_proof.au3          render: nine desk layouts drawn from synthetic
+ capture_proof.au3          render: ten desk layouts drawn from synthetic
                             monitor data, the same images on every machine
-                            (the default; part of the gate)
+                            (the default; part of the gate) - and three of
+                            them again at a forced display scaling of 200 %
  capture_proof.au3 live     live: the real desk of this machine, the window
                             moved through the public _SliderSystem_* functions
 
@@ -20,6 +21,7 @@
 #include "../SliderSystem.au3"
 #include "assert.au3"
 #include "proof_pixels.au3"
+#include "proof_text.au3"
 
 Func _ProofRenderMode()
     Local $aTwo[2] = [1.0, 1.0]
@@ -95,14 +97,82 @@ Func _ProofRenderMode()
 
     _ProofRender("render-single", $aSingle, $aOne, 1, 1500, 900, "")
 
+    ; The window in the corner of the number: the number gives way to it
+    _ProofRender("render-corner", $aSingle, $aOne, 1, 0, 0, "")
+
     _ProofRender("render-desk-in", $aDesk, $aThree, 1, 1070, 600, "")
     _ProofRender("render-desk-left", $aDesk, $aThree, 1, 0, 0, $POS_LEFT)
     _ProofRender("render-desk-right", $aDesk, $aThree, 2, 0, 0, $POS_RIGHT)
+    _ProofCheckTexts("render")
+
+    ; A machine with 200 % display scaling, forced: The visualizer starts
+    ; again and takes the factor instead of measuring it
+    _CloseVisualization()
+    $g_fVisFactor = 2
+    If Not _InitVisualization() Then
+        ConsoleWrite("[ERROR] the visualizer did not initialize at 200 percent" & @CRLF)
+        GUIDelete($hWindow)
+        Exit 1
+    EndIf
+    GUISetState(@SW_HIDE, $g_hVisualizerGUI)
+    _ProofScaleMode($aSingle, $aOne, $aDesk, $aThree)
 
     GUIDelete($hWindow)
     $g_hMainGUI = 0
     _CloseVisualization()
     _TFinish()
+EndFunc
+
+; The drawing at 200 % display scaling, forced: The window and the image are
+; twice as large, the pixels are read in the units of the layout, the mouse
+; and the click come in pixels of the window, and the texts still fit.
+Func _ProofScaleMode($aSingle, $aOne, $aDesk, $aThree)
+    Local $iWidth = _GDIPlus_ImageGetWidth($g_hBitmap)
+    Local $iHeight = _GDIPlus_ImageGetHeight($g_hBitmap)
+    Local $sWindow = "unknown"
+    Local $aWindow = WinGetClientSize($g_hVisualizerGUI)
+    If IsArray($aWindow) Then $sWindow = $aWindow[0] & "x" & $aWindow[1]
+    ConsoleWrite("[info] visualizer factor " & $g_fVisFactor & ": image " & $iWidth & "x" & $iHeight & _
+                 " pixel, window " & $sWindow & @CRLF)
+    _TCheck($iWidth = 2 * $g_iVisWidth And $iHeight = 2 * $g_iVisHeight, "scale 2: the image is twice the layout")
+
+    _ProofRender("render2x-corner", $aSingle, $aOne, 1, 0, 0, "")
+    _ProofRender("render2x-desk-in", $aDesk, $aThree, 1, 1070, 600, "")
+    _ProofRender("render2x-desk-left", $aDesk, $aThree, 1, 0, 0, $POS_LEFT)
+    _ProofCheckJoin(1, 2, False)
+    _ProofCheckTexts("scale 2")
+
+    ; The mouse and a click on the desk of three, in pixels of the window
+    Local $aRects = 0
+    If Not _BuildVisualLayout($aRects) Then Return _TCheck(False, "the visualizer builds a layout")
+
+    $g_iHoveredMonitor = 0
+    $g_iLastHoveredMonitor = 0
+    _ProofMouseTo($aRects, 2)
+    _TCheck($g_iHoveredMonitor = 2, "scale 2: the mouse over monitor 2 hovers monitor 2")
+    _ProofMouseTo($aRects, 3)
+    _TCheck($g_iHoveredMonitor = 3, "scale 2: the mouse over monitor 3 hovers monitor 3")
+
+    ; The middle of the gap between monitor 3 and monitor 1
+    _ProofMouseAt(Int((($aRects[3][0] + $aRects[3][2]) + $aRects[1][0]) / 2 * $g_fVisFactor), _
+                  Int(($aRects[3][1] + $aRects[3][3] / 2) * $g_fVisFactor))
+    _TCheck($g_iHoveredMonitor = 0, "scale 2: the gap between monitor 3 and monitor 1 hovers nothing")
+
+    Local $iX = Int(($aRects[3][0] + $aRects[3][2] / 2) * $g_fVisFactor)
+    Local $iY = Int(($aRects[3][1] + $aRects[3][3] / 2) * $g_fVisFactor)
+    _OnVisualizerClick($g_hVisualizerGUI, 0, 0, BitOR($iX, BitShift($iY, -16)))
+    _TCheck($g_iCurrentScreenNumber = 3, "scale 2: a click on monitor 3 makes it the current monitor")
+EndFunc
+
+; A mouse move to the middle of a drawn monitor, in pixels of the window
+Func _ProofMouseTo($aRects, $iMonitor)
+    _ProofMouseAt(Int(($aRects[$iMonitor][0] + $aRects[$iMonitor][2] / 2) * $g_fVisFactor), _
+                  Int(($aRects[$iMonitor][1] + $aRects[$iMonitor][3] / 2) * $g_fVisFactor))
+EndFunc
+
+; A mouse move to a point of the window, the way Windows tells it to the visualizer
+Func _ProofMouseAt($iX, $iY)
+    _OnVisualizerMouseMove($g_hVisualizerGUI, 0, 0, BitOR($iX, BitShift($iY, -16)))
 EndFunc
 
 ; Parks the window at one side, through the public function of the direction.
@@ -137,6 +207,12 @@ Func _ProofLiveMode()
     _SliderSystem_EnableVisualizer(True)
     _SliderSystem_SetMode("Direct")     ; every direction parks the window
 
+    Local $sWindow = "unknown"
+    Local $aWindow = WinGetClientSize($g_hVisualizerGUI)
+    If IsArray($aWindow) Then $sWindow = $aWindow[0] & "x" & $aWindow[1]
+    ConsoleWrite("[info] visualizer factor " & $g_fVisFactor & ": image " & _GDIPlus_ImageGetWidth($g_hBitmap) & _
+                 "x" & _GDIPlus_ImageGetHeight($g_hBitmap) & " pixel, window " & $sWindow & @CRLF)
+
     Local $iCount = $g_aMonitors[0][0]
     Local $iStart = _SliderSystem_GetCurrentMonitor()
 
@@ -148,8 +224,10 @@ Func _ProofLiveMode()
         _TCheck(_SliderSystem_GetCurrentMonitor() = $i, "live: the window on monitor " & $i & " makes it the current monitor")
         _ProofCheckMonitors($i)
         _ProofCheckMarker($i, "")
+        _ProofCheckMarkerHides($i, $i)
         _ProofSave("live-monitor-" & $i)
     Next
+    _ProofCheckTexts("live")
 
     ; Parked at every edge, and back in after each
     Local $aSides[4] = [$POS_LEFT, $POS_RIGHT, $POS_TOP, $POS_BOTTOM]
@@ -185,5 +263,5 @@ If $sMode = "live" Then
     _ProofLiveMode()
 EndIf
 
-ConsoleWrite("=== Proof: the visualizer on nine desk layouts ===" & @CRLF)
+ConsoleWrite("=== Proof: the visualizer on ten desk layouts, and again at 200 % ===" & @CRLF)
 _ProofRenderMode()

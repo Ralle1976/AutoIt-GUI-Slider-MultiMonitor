@@ -4,7 +4,8 @@
  Reads the back buffer of the visualizer window pixel by pixel and compares
  it with what the drawn desk and the real slider window say: the colour of
  every monitor, the marker of the window, the gap between two monitors.
- Also writes the back buffer to an image.
+ Points count in units of the layout, whatever display scaling made of the
+ image. Also writes the back buffer to an image.
 
  Used by capture_proof.au3 - it needs the globals of the slider system.
 #ce ----------------------------------------------------------------------------
@@ -40,10 +41,25 @@ Func _ProofUseDesk($aDesk, $aScales)
 EndFunc
 
 ; Colour of a back buffer pixel as 0xAARRGGBB, -1 when it cannot be read.
+; The point counts in units of the layout: The image is larger by the
+; factor of the display scaling.
 Func _ProofPixel($iX, $iY)
-    Local $iColor = _GDIPlus_BitmapGetPixel($g_hBitmap, $iX, $iY)
+    Local $iColor = _GDIPlus_BitmapGetPixel($g_hBitmap, Int($iX * $g_fVisFactor), Int($iY * $g_fVisFactor))
     If @error Then Return -1
     Return $iColor
+EndFunc
+
+; A colour as a layer over another one: what a translucent fill leaves of
+; what it covers.
+Func _ProofBlend($iTop, $iBottom)
+    Local $iAlpha = BitAND(BitShift($iTop, 24), 0xFF)
+    Local $iOut = 0xFF000000
+    For $i = 0 To 2
+        Local $iTopC = BitAND(BitShift($iTop, $i * 8), 0xFF)
+        Local $iBottomC = BitAND(BitShift($iBottom, $i * 8), 0xFF)
+        $iOut += BitShift(Round($iBottomC + ($iTopC - $iBottomC) * $iAlpha / 255), -$i * 8)
+    Next
+    Return $iOut
 EndFunc
 
 ; True when both colours are equal to the eye. The areas compared here are
@@ -58,12 +74,11 @@ Func _ProofNear($iColor, $iExpected)
     Return True
 EndFunc
 
-; True when a drawn monitor shows a colour: in one of the corners of its
-; rectangle. The number sits in the middle, and the marker of the window
-; covers at most one corner.
+; True when a drawn monitor shows a colour: in one of three corners of its
+; rectangle. The number sits in the fourth, top left, and the marker of the
+; window covers at most one corner.
 Func _ProofRectShows($iX, $iY, $iW, $iH, $iExpected)
-    Local $bShows = _ProofNear(_ProofPixel(Int($iX + 8), Int($iY + 8)), $iExpected)
-    $bShows = $bShows Or _ProofNear(_ProofPixel(Int($iX + $iW - 9), Int($iY + 8)), $iExpected)
+    Local $bShows = _ProofNear(_ProofPixel(Int($iX + $iW - 9), Int($iY + 8)), $iExpected)
     $bShows = $bShows Or _ProofNear(_ProofPixel(Int($iX + 8), Int($iY + $iH - 9)), $iExpected)
     Return $bShows Or _ProofNear(_ProofPixel(Int($iX + $iW - 9), Int($iY + $iH - 9)), $iExpected)
 EndFunc
@@ -117,6 +132,23 @@ Func _ProofCheckMonitors($iCurrent)
     Return True
 EndFunc
 
+; The rectangle the visualizer draws for the slider window on a monitor, in
+; units of the layout - the geometry the drawing uses - or 0.
+Func _ProofMarker($iMonitor, $sSide)
+    Local $aRects = 0
+    If Not _BuildVisualLayout($aRects) Then Return 0
+
+    Local $aPos = WinGetPos($g_hMainGUI)
+    If Not IsArray($aPos) Then Return 0
+
+    Local $iWidth = $g_aMonitors[$iMonitor][0]
+    Local $iHeight = $g_aMonitors[$iMonitor][1]
+    Local $aMonitor[4] = [$aRects[$iMonitor][0], $aRects[$iMonitor][1], $aRects[$iMonitor][2], $aRects[$iMonitor][3]]
+    Return _GetWindowMarkerRect($aMonitor, _
+        ($aPos[0] - $g_aMonitors[$iMonitor][2]) / $iWidth, ($aPos[1] - $g_aMonitors[$iMonitor][3]) / $iHeight, _
+        $aPos[2] / $iWidth, $aPos[3] / $iHeight, $sSide)
+EndFunc
+
 ; Checks the marker of the slider window against the window itself: it lies
 ; inside its monitor, with a green frame while the window is in and an
 ; orange one plus the yellow visible edge at the park side when it is out.
@@ -124,15 +156,10 @@ Func _ProofCheckMarker($iMonitor, $sSide)
     Local $aRects = 0
     If Not _BuildVisualLayout($aRects) Then Return _TCheck(False, "the visualizer builds a layout")
 
-    Local $aPos = WinGetPos($g_hMainGUI)
-    If Not IsArray($aPos) Then Return _TCheck(False, "the slider window has a position")
+    Local $aMarker = _ProofMarker($iMonitor, $sSide)
+    If Not IsArray($aMarker) Then Return _TCheck(False, "the slider window has a position")
 
-    Local $iWidth = $g_aMonitors[$iMonitor][0]
-    Local $iHeight = $g_aMonitors[$iMonitor][1]
     Local $aMonitor[4] = [$aRects[$iMonitor][0], $aRects[$iMonitor][1], $aRects[$iMonitor][2], $aRects[$iMonitor][3]]
-    Local $aMarker = _GetWindowMarkerRect($aMonitor, _
-        ($aPos[0] - $g_aMonitors[$iMonitor][2]) / $iWidth, ($aPos[1] - $g_aMonitors[$iMonitor][3]) / $iHeight, _
-        $aPos[2] / $iWidth, $aPos[3] / $iHeight, $sSide)
 
     ; The marker lies inside its monitor, whatever the window does
     Local $bInside = ($aMarker[0] >= $aMonitor[0] - 0.5) And ($aMarker[1] >= $aMonitor[1] - 0.5) And _
@@ -155,6 +182,7 @@ Func _ProofCheckMarker($iMonitor, $sSide)
         EndIf
     Next
     If Not $bFrame Then
+        Local $aPos = WinGetPos($g_hMainGUI)
         ConsoleWrite("[pixel] marker " & $aMarker[0] & "," & $aMarker[1] & " " & $aMarker[2] & "x" & $aMarker[3] & _
                      " on " & $aMonitor[0] & "," & $aMonitor[1] & " " & $aMonitor[2] & "x" & $aMonitor[3] & _
                      ", the window at " & $aPos[0] & "," & $aPos[1] & " " & $aPos[2] & "x" & $aPos[3] & @CRLF)
@@ -182,6 +210,37 @@ Func _ProofCheckMarker($iMonitor, $sSide)
     EndIf
     _TCheck($bEdge, "the visible edge is drawn at the " & $sSide & " side of the window")
     Return True
+EndFunc
+
+; Checks that nothing shows through the marker of a window that lies in its
+; monitor. The fill of the marker is translucent, and the number of the
+; monitor sits in the corner a window takes when it lies top left. Every
+; second pixel of the marker's inside has to show the fill over the bare
+; monitor.
+Func _ProofCheckMarkerHides($iMonitor, $iCurrent)
+    Local $aMarker = _ProofMarker($iMonitor, "")
+    If Not IsArray($aMarker) Then Return _TCheck(False, "the slider window has a position")
+
+    Local $iBase = $COLOR_WIN11_MONITOR
+    If $iMonitor = $iCurrent Then $iBase = $COLOR_WIN11_SELECTED
+    Local $iFill = _ProofBlend($COLOR_MARKER_IN_FILL, $iBase)
+
+    ; Free of the frame of the marker and of the rounded corner of the monitor
+    Local $iBad = 0
+    Local $sFirst = ""
+    For $iY = Int($aMarker[1]) + 8 To Int($aMarker[1] + $aMarker[3]) - 3 Step 2
+        For $iX = Int($aMarker[0]) + 8 To Int($aMarker[0] + $aMarker[2]) - 3 Step 2
+            If Not _ProofNear(_ProofPixel($iX, $iY), $iFill) Then
+                $iBad += 1
+                If $sFirst = "" Then $sFirst = $iX & "," & $iY
+            EndIf
+        Next
+    Next
+    If $iBad > 0 Then
+        ConsoleWrite("[pixel] " & $iBad & " pixel(s) inside the marker of the window show something else, " & _
+                     "the first at " & $sFirst & @CRLF)
+    EndIf
+    Return _TCheck($iBad = 0, "nothing shows through the marker of the window")
 EndFunc
 
 ; True when two drawn edges lie on top of each other.
@@ -285,5 +344,6 @@ Func _ProofRender($sName, $aDesk, $aScales, $iCurrent, $iWindowX, $iWindowY, $sS
                  Round($g_fScale, 4) & " image pixels" & @CRLF)
     _ProofCheckMonitors($iCurrent)
     _ProofCheckMarker($iCurrent, $sSide)
+    If $sSide = "" Then _ProofCheckMarkerHides($iCurrent, $iCurrent)
     Return _ProofSave($sName)
 EndFunc
