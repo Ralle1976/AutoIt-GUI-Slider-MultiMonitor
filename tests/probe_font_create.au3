@@ -45,12 +45,6 @@ Local $hAnsi = DllCall("gdi32.dll", "handle", "CreateFontA", _
                        "str", "Arial")
 ConsoleWrite("PROBE: CreateFontA: handle " & $hAnsi & " error " & @error & " extended " & @extended & @CRLF)
 
-; The font of AutoIt, with a size in points and one in pixels
-Local $hPoints = GUIFontCreate(16, 800, 0, "Arial")
-ConsoleWrite("PROBE: GUIFontCreate(16 point): handle " & $hPoints & @CRLF)
-Local $hPixels = GUIFontCreate(-21, 800, 0, "Arial")
-ConsoleWrite("PROBE: GUIFontCreate(-21 pixel): handle " & $hPixels & @CRLF)
-
 ; What the texts measure with them
 Func _Measure($hControl, $hFont, $sTag)
     If $hFont = 0 Then
@@ -67,8 +61,6 @@ EndFunc
 
 _Measure($lbl, $hFont, "CreateFontW")
 _Measure($lbl, $hAnsi, "CreateFontA")
-_Measure($lbl, $hPoints, "16 point")
-_Measure($lbl, $hPixels, "-21 pixel")
 
 GUIDelete($hGUI)
 ConsoleWrite("PROBE: === done ===" & @CRLF)
