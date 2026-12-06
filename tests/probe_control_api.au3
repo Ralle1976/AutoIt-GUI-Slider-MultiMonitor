@@ -49,9 +49,8 @@ If $hByNumber <> 0 Then
     ConsoleWrite("PROBE: SetWindowPos: " & $bSet & " -> " & _ProbeText($hGUI, "[CLASS:Static;INSTANCE:1]") & @CRLF)
 EndIf
 
-; The last candidate: if AutoIt does not know it, the script ends here - with
-; everything printed before it
-Execute('GUICtrlSetPos(' & $lbl & ', 5, 6)')
+; The last candidate: it moves the control, but it cannot resize it
+GUICtrlSetPos($lbl, 5, 6)
 Sleep(200)
 ConsoleWrite("PROBE: GUICtrlSetPos -> " & _ProbeText($hGUI, "[CLASS:Static;INSTANCE:1]") & @CRLF)
 
