@@ -14,12 +14,13 @@
 ; Ressourcen werden in jeder Funktion direkt wieder freigegeben; die
 ; Font-Familie wird EINMAL erzeugt und in _CloseVisualization() über
 ; _ReleaseFontFamily() freigegeben.
-; Die Koordinaten sind Einheiten des Layouts (VisualizationLayout.au3), nicht
-; Pixel des Fensters - die Welt-Transformation in Visualization.au3 staucht
-; oder streckt sie. Schriften entstehen deshalb nur in Pixeln
-; (_CreateVisualizerFont): In Punkt rechnet GDI+ sie über das DPI des
-; Prozesses um, und bei 200 % Anzeigeskalierung war jeder Text doppelt so
-; groß wie sein Platz im Layout.
+; Die Koordinaten der Formen sind Einheiten des Layouts
+; (VisualizationLayout.au3), nicht Pixel des Fensters - die
+; Welt-Transformation in Visualization.au3 streckt sie. Schriften entstehen
+; nur in Pixeln (_CreateVisualizerFont): In Punkt rechnet GDI+ sie über das
+; DPI des Prozesses um, und bei 200 % Anzeigeskalierung war jeder Text
+; doppelt so groß wie sein Platz im Layout. Texte zeichnet _DrawVisualizerText
+; in Pixeln, ohne die Transformation.
 
 ; Windows 11 Farben
 Global Const $COLOR_WIN11_BG = 0xFFF3F3F3        ; Heller Hintergrund
@@ -64,6 +65,22 @@ Func _CreateVisualizerFont($iPoints, $iStyle)
     Return $aFont[5]
 EndFunc
 
+; Zeichnet einen Text des Visualizers: Rechteck und Schriftgröße kommen in
+; Einheiten des Layouts, gezeichnet wird in Pixeln des Bildes - mit der
+; Schrift in der Größe des Faktors und ohne die Welt-Transformation. So nimmt
+; der Text bei jeder Anzeigeskalierung denselben Platz im Layout ein.
+Func _DrawVisualizerText($sText, $iSize, $iStyle, $iX, $iY, $iW, $iH, $hFormat, $hBrush)
+    Local $hFont = _CreateVisualizerFont($iSize * $g_fVisFactor, $iStyle)
+    If $hFont = 0 Then Return
+
+    Local $tLayout = _GDIPlus_RectFCreate($iX * $g_fVisFactor, $iY * $g_fVisFactor, _
+                                          $iW * $g_fVisFactor, $iH * $g_fVisFactor)
+    _GDIPlus_GraphicsSetTransform($g_hBackBuffer, $g_hVisIdentityMatrix)
+    _GDIPlus_GraphicsDrawStringEx($g_hBackBuffer, $sText, $hFont, $tLayout, $hFormat, $hBrush)
+    _GDIPlus_GraphicsSetTransform($g_hBackBuffer, $g_hVisScaleMatrix)
+    _GDIPlus_FontDispose($hFont)
+EndFunc
+
 ; Zeichnet die Windows 11 Style Visualisierung
 Func _DrawVisualization()
     If Not IsHWnd($g_hVisualizerGUI) Then Return
@@ -88,24 +105,18 @@ Func _DrawTitle()
 
     Local $hBrush = _GDIPlus_BrushCreateSolid(0xFF000000) ; Schwarz
     Local $hBrushGray = _GDIPlus_BrushCreateSolid($COLOR_WIN11_SUBTITLE)
-    Local $hFont = _CreateVisualizerFont(14, 0)
-    Local $hFontSmall = _CreateVisualizerFont(11, 0)
     Local $hFormat = _GDIPlus_StringFormatCreate()
 
     ; Der Text endet vor dem Info-Button
     Local $iTextWidth = $aInfo[0] - $VIS_MARGIN - 12
 
-    Local $tLayout = _GDIPlus_RectFCreate($VIS_MARGIN, 20, $iTextWidth, 30)
-    _GDIPlus_GraphicsDrawStringEx($g_hBackBuffer, "Anzeigeeinstellungen", $hFont, $tLayout, $hFormat, $hBrush)
+    _DrawVisualizerText("Anzeigeeinstellungen", 14, 0, $VIS_MARGIN, 20, $iTextWidth, 30, $hFormat, $hBrush)
 
     ; Untertitel
-    $tLayout = _GDIPlus_RectFCreate($VIS_MARGIN, 45, $iTextWidth, 20)
-    _GDIPlus_GraphicsDrawStringEx($g_hBackBuffer, "Monitor-Layout", $hFontSmall, $tLayout, $hFormat, $hBrushGray)
+    _DrawVisualizerText("Monitor-Layout", 11, 0, $VIS_MARGIN, 45, $iTextWidth, 20, $hFormat, $hBrushGray)
 
     _GDIPlus_BrushDispose($hBrush)
     _GDIPlus_BrushDispose($hBrushGray)
-    _GDIPlus_FontDispose($hFont)
-    _GDIPlus_FontDispose($hFontSmall)
     _GDIPlus_StringFormatDispose($hFormat)
 EndFunc
 
@@ -209,8 +220,6 @@ Func _DrawMonitorNumber($iMonitor, $iX, $iY, $iW, $iH)
     If $iFontSize < 11 Then $iFontSize = 11
     If $iFontSize > 60 Then $iFontSize = 60
 
-    Local $hFont = _CreateVisualizerFont($iFontSize, 1)
-
     ; Text-Schatten für bessere Lesbarkeit
     Local $hBrushShadow = _GDIPlus_BrushCreateSolid(0x80000000)
     Local $hBrushText = _GDIPlus_BrushCreateSolid(0xFFFFFFFF)
@@ -232,13 +241,9 @@ Func _DrawMonitorNumber($iMonitor, $iX, $iY, $iW, $iH)
     Local $iRoomH = $iH - 2 * $iPad
     If $iRoomH < $iFontSize * 2 Then $iRoomH = $iFontSize * 2
 
-    Local $tLayoutShadow = _GDIPlus_RectFCreate($iX + $iPad + 2, $iTextY + 2, $iRoomW, $iRoomH)
-    _GDIPlus_GraphicsDrawStringEx($g_hBackBuffer, String($iMonitor), $hFont, $tLayoutShadow, $hFormat, $hBrushShadow)
+    _DrawVisualizerText(String($iMonitor), $iFontSize, 1, $iX + $iPad + 2, $iTextY + 2, $iRoomW, $iRoomH, $hFormat, $hBrushShadow)
+    _DrawVisualizerText(String($iMonitor), $iFontSize, 1, $iX + $iPad, $iTextY, $iRoomW, $iRoomH, $hFormat, $hBrushText)
 
-    Local $tLayout = _GDIPlus_RectFCreate($iX + $iPad, $iTextY, $iRoomW, $iRoomH)
-    _GDIPlus_GraphicsDrawStringEx($g_hBackBuffer, String($iMonitor), $hFont, $tLayout, $hFormat, $hBrushText)
-
-    _GDIPlus_FontDispose($hFont)
     _GDIPlus_BrushDispose($hBrushShadow)
     _GDIPlus_BrushDispose($hBrushText)
     _GDIPlus_StringFormatDispose($hFormat)
@@ -331,9 +336,6 @@ Func _DrawMonitorLegend()
     Local $iRows = _GetLegendRows($iCount)
     If $iRows = 0 Then Return
 
-    Local $hFont = _CreateVisualizerFont(9, 0)
-    Local $hFontBold = _CreateVisualizerFont(9, 1)
-    Local $hFontHint = _CreateVisualizerFont(8, 0)
     Local $hBrush = _GDIPlus_BrushCreateSolid(0xFF1A1A1A)
     Local $hBrushGray = _GDIPlus_BrushCreateSolid($COLOR_WIN11_SUBTITLE)
     Local $hBrushCurrent = _GDIPlus_BrushCreateSolid($COLOR_WIN11_SELECTED)
@@ -342,9 +344,8 @@ Func _DrawMonitorLegend()
     Local $iLegendTop = $g_iVisHeight - $VIS_FOOTER_PAD - $iRows * $VIS_LEGEND_ROW_HEIGHT
     Local $iTextWidth = $g_iVisWidth - 2 * $VIS_MARGIN
 
-    Local $tLayout = _GDIPlus_RectFCreate($VIS_MARGIN, $iLegendTop - $VIS_HINT_HEIGHT, $iTextWidth, $VIS_HINT_HEIGHT)
-    _GDIPlus_GraphicsDrawStringEx($g_hBackBuffer, "Grüner Rahmen: Slider-Fenster   ·   orange mit gelbem Rand: ausgefahren", _
-                                  $hFontHint, $tLayout, $hFormat, $hBrushGray)
+    _DrawVisualizerText("Grüner Rahmen: Slider-Fenster   ·   orange mit gelbem Rand: ausgefahren", _
+                        8, 0, $VIS_MARGIN, $iLegendTop - $VIS_HINT_HEIGHT, $iTextWidth, $VIS_HINT_HEIGHT, $hFormat, $hBrushGray)
 
     Local $fColumnWidth = $iTextWidth / $VIS_LEGEND_COLUMNS
     For $i = 1 To $iCount
@@ -354,17 +355,15 @@ Func _DrawMonitorLegend()
         Local $iY = $iLegendTop + $iRow * $VIS_LEGEND_ROW_HEIGHT
         Local $sText = $i & "   " & $g_aMonitors[$i][0] & " × " & $g_aMonitors[$i][1] & " · " & _GetScaleText($i)
 
-        $tLayout = _GDIPlus_RectFCreate($iX, $iY, $fColumnWidth, $VIS_LEGEND_ROW_HEIGHT)
+        ; Der aktuelle Monitor in fett und in der Farbe der Auswahl
+        Local $iStyle = 0, $hBrushLine = $hBrush
         If $i = $g_iCurrentScreenNumber Then
-            _GDIPlus_GraphicsDrawStringEx($g_hBackBuffer, $sText, $hFontBold, $tLayout, $hFormat, $hBrushCurrent)
-        Else
-            _GDIPlus_GraphicsDrawStringEx($g_hBackBuffer, $sText, $hFont, $tLayout, $hFormat, $hBrush)
+            $iStyle = 1
+            $hBrushLine = $hBrushCurrent
         EndIf
+        _DrawVisualizerText($sText, 9, $iStyle, $iX, $iY, $fColumnWidth, $VIS_LEGEND_ROW_HEIGHT, $hFormat, $hBrushLine)
     Next
 
-    _GDIPlus_FontDispose($hFont)
-    _GDIPlus_FontDispose($hFontBold)
-    _GDIPlus_FontDispose($hFontHint)
     _GDIPlus_BrushDispose($hBrush)
     _GDIPlus_BrushDispose($hBrushGray)
     _GDIPlus_BrushDispose($hBrushCurrent)
@@ -377,16 +376,13 @@ Func _DrawInfoButton()
 
     _DrawRoundedRectangle($aInfo[0], $aInfo[1], $aInfo[2], $aInfo[3], 4, 0xFFE5E5E5, 0xFFCCCCCC)
 
-    Local $hFont = _CreateVisualizerFont(10, 0)
     Local $hBrush = _GDIPlus_BrushCreateSolid(0xFF000000)
     Local $hFormat = _GDIPlus_StringFormatCreate()
     _GDIPlus_StringFormatSetAlign($hFormat, 1)
     _GDIPlus_StringFormatSetLineAlign($hFormat, 1)
 
-    Local $tLayout = _GDIPlus_RectFCreate($aInfo[0], $aInfo[1], $aInfo[2], $aInfo[3])
-    _GDIPlus_GraphicsDrawStringEx($g_hBackBuffer, "ℹ Info", $hFont, $tLayout, $hFormat, $hBrush)
+    _DrawVisualizerText("ℹ Info", 10, 0, $aInfo[0], $aInfo[1], $aInfo[2], $aInfo[3], $hFormat, $hBrush)
 
-    _GDIPlus_FontDispose($hFont)
     _GDIPlus_BrushDispose($hBrush)
     _GDIPlus_StringFormatDispose($hFormat)
 EndFunc

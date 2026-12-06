@@ -25,11 +25,45 @@ LOGGING = ROOT / "src/modules/Logging.au3"
 DPI_AWARENESS = ROOT / "src/modules/DpiAwareness.au3"
 MONITOR_CHANGE = ROOT / "src/modules/MonitorChange.au3"
 MAIN = ROOT / "src/main.au3"
+MAIN_WINDOW = ROOT / "src/modules/MainWindow.au3"
+SLIDER_SYSTEM = ROOT / "src/modules/SliderSystem.au3"
 LIBRARY = ROOT / "SliderSystem.au3"
 
 
 def read_source(path: Path) -> str:
     return path.read_text(encoding="utf-8-sig")
+
+
+def body(text: str, name: str) -> str:
+    match = re.search(r"Func\s+" + name + r"\b.*?EndFunc", text,
+                      re.DOTALL | re.IGNORECASE)
+    return match.group(0) if match else ""
+
+
+def create_calls(text: str) -> list[tuple[str, list[str]]]:
+    """Name and arguments of every GUICreate/GUICtrlCreate call in ``text``.
+
+    A call may spread over lines: AutoIt continues a line behind a ``_``
+    that stands alone before the line break.
+    """
+    text = re.sub(r"(?<=\s)_[ \t]*(?=\r?\n)", "", text)
+    calls = []
+    for match in re.finditer(r"\b(GUI(?:Ctrl)?Create\w*)\(", text):
+        depth, start, args = 1, match.end(), []
+        for index in range(match.end(), len(text)):
+            char = text[index]
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+                if depth == 0:
+                    args.append(text[start:index])
+                    break
+            elif char == "," and depth == 1:
+                args.append(text[start:index])
+                start = index + 1
+        calls.append((match.group(1), args))
+    return calls
 
 
 class SourceGuardTests(unittest.TestCase):
@@ -136,6 +170,24 @@ class SourceGuardTests(unittest.TestCase):
                              re.DOTALL | re.IGNORECASE)
         self.assertIsNotNone(refresh)
         self.assertIn("_GetMonitors()", refresh.group(0))
+
+    def test_window_sizes_carry_the_display_scaling(self):
+        # The sizes were pixels while AutoIt draws a font in points by the
+        # DPI of the process: at 200 % display scaling the title of the
+        # main window ran into its buttons.
+        window = body(read_source(MAIN_WINDOW), "_CreateMainGUI")
+        self.assertTrue(window, "the main window is built in MainWindow.au3")
+        self.assertNotIn("Func _CreateMainGUI(", read_source(GUI_CONTROL))
+        config = body(read_source(SLIDER_SYSTEM), "_SliderSystem_ShowConfig")
+        for name, args in create_calls(window) + create_calls(config):
+            if name == "GUICreate":
+                sizes = args[1:3]        # width and height behind the title
+            else:
+                sizes = args[1:5]        # x, y, width and height
+            self.assertEqual(len(sizes), 2 if name == "GUICreate" else 4, f"{name}: a size is missing")
+            for size in sizes:
+                self.assertTrue(size.strip().startswith("_ScaleGui("),
+                                f"{name}: {size.strip()} does not carry the display scaling")
 
 
 def main() -> int:

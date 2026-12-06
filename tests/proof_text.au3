@@ -4,9 +4,9 @@
  The layout gives every text a box in units of the layout. A font in points
  grew with the DPI of the process instead: at 200 % display scaling every
  text was twice its box - the title ran off the top, the legend off the
- side. So the texts are measured with the fonts the visualizer creates, on
- an image without transformation. The sizes that come out are units of the
- layout, on any display scaling.
+ side. So the texts are measured the way the visualizer draws them - with
+ the font in pixels of the image, without the world transformation - and
+ the sizes are divided by the factor: units of the layout, on any scaling.
 
  Used by capture_proof.au3.
 #ce ----------------------------------------------------------------------------
@@ -16,32 +16,40 @@
 #include "../SliderSystem.au3"
 #include "assert.au3"
 
-; Size of a text in units of the layout: what the font of the visualizer
-; takes. False when Windows did not measure.
+; Size of a text in units of the layout: what the visualizer's font takes.
+; Measured the way the visualizer draws - the font in pixels of the image,
+; no world transformation - on a small bitmap of its own. False when GDI+
+; did not measure.
 Func _ProofTextSize($sText, $iPoints, $iStyle, ByRef $fWidth, ByRef $fHeight)
     $fWidth = 0
     $fHeight = 0
+    If $g_hBackBuffer = 0 Or $g_fVisFactor <= 0 Then Return False
 
-    Local $hBitmap = _GDIPlus_BitmapCreateFromGraphics(64, 64, $g_hGraphics)
+    Local $hBitmap = _GDIPlus_BitmapCreateFromGraphics(16, 16, $g_hBackBuffer)
     If $hBitmap = 0 Then Return False
     Local $hGraphic = _GDIPlus_ImageGetGraphicsContext($hBitmap)
-    Local $hFont = _CreateVisualizerFont($iPoints, $iStyle)
+    Local $hFont = _CreateVisualizerFont($iPoints * $g_fVisFactor, $iStyle)
     Local $hFormat = _GDIPlus_StringFormatCreate()
 
-    ; A box far wider than any text: the text stays on one line
-    Local $tRoom = _GDIPlus_RectFCreate(0, 0, 10000, 10000)
-    Local $tBox = _GDIPlus_GraphicsMeasureString($hGraphic, $sText, $hFont, $tRoom, $hFormat)
-    Local $bMeasured = IsStruct($tBox)
-    If $bMeasured Then
-        $fWidth = Int(DllStructGetData($tBox, "Width"))
-        $fHeight = Int(DllStructGetData($tBox, "Height"))
+    Local $aBox = 0
+    If $hGraphic <> 0 And $hFont <> 0 And $hFormat <> 0 Then
+        ; A box far wider than any text: the text stays on one line
+        Local $tRoom = _GDIPlus_RectFCreate(0, 0, 10000 * $g_fVisFactor, 10000 * $g_fVisFactor)
+        $aBox = _GDIPlus_GraphicsMeasureString($hGraphic, $sText, $hFont, $tRoom, $hFormat)
     EndIf
 
-    _GDIPlus_StringFormatDispose($hFormat)
+    If $hFormat <> 0 Then _GDIPlus_StringFormatDispose($hFormat)
     If $hFont <> 0 Then _GDIPlus_FontDispose($hFont)
-    _GDIPlus_GraphicsDispose($hGraphic)
+    If $hGraphic <> 0 Then _GDIPlus_GraphicsDispose($hGraphic)
     _GDIPlus_BitmapDispose($hBitmap)
-    Return $bMeasured
+
+    ; The UDF returns an array - the box of the text, the characters and the
+    ; lines that fit - or False
+    If Not IsArray($aBox) Then Return False
+    If Not IsDllStruct($aBox[0]) Then Return False
+    $fWidth = DllStructGetData($aBox[0], "Width") / $g_fVisFactor
+    $fHeight = DllStructGetData($aBox[0], "Height") / $g_fVisFactor
+    Return True
 EndFunc
 
 ; A check that a text fits a box of the layout, in its units. The height
@@ -55,7 +63,7 @@ Func _ProofTextFits($sText, $iPoints, $iStyle, $iMaxWidth, $iMaxHeight, $sName)
     EndIf
 
     If $fWidth > $iMaxWidth Or $fHeight > $iMaxHeight * 1.25 Then
-        ConsoleWrite("[text] " & $sText & ": " & $fWidth & "x" & $fHeight & " in a box of " & _
+        ConsoleWrite("[text] " & $sText & ": " & Round($fWidth, 1) & "x" & Round($fHeight, 1) & " in a box of " & _
                      $iMaxWidth & "x" & $iMaxHeight & @CRLF)
         Return _TCheck(False, $sName)
     EndIf
@@ -69,6 +77,13 @@ Func _ProofCheckTexts($sTag)
     Local $aInfo = _GetInfoButtonRect()
     Local $iTitleRoom = $aInfo[0] - $VIS_MARGIN - 12
     Local $iTextWidth = $g_iVisWidth - 2 * $VIS_MARGIN
+
+    ; What the measurement saw: the title, at the factor in use
+    Local $fWidth = 0, $fHeight = 0
+    If _ProofTextSize("Anzeigeeinstellungen", 14, 0, $fWidth, $fHeight) Then
+        ConsoleWrite("[info] " & $sTag & ": the title takes " & Round($fWidth, 1) & "x" & Round($fHeight, 1) & _
+                     " units of " & $iTitleRoom & "x30, factor " & $g_fVisFactor & @CRLF)
+    EndIf
 
     _ProofTextFits("Anzeigeeinstellungen", 14, 0, $iTitleRoom, 30, $sTag & ": the title fits its row")
     _ProofTextFits("Monitor-Layout", 11, 0, $iTitleRoom, 20, $sTag & ": the subtitle fits its row")

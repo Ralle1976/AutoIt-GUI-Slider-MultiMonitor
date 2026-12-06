@@ -18,8 +18,8 @@
 ; Die Geometrie liegt in VisualizationLayout.au3, das Zeichnen in
 ; VisualizationDraw.au3 - beide rechnen in den Einheiten des Layouts
 ; (600x400). Fenster, Bild und Schriften tragen die Anzeigeskalierung des
-; Monitors: $g_fVisFactor streckt das Bild, die Welt-Transformation staucht
-; das Zeichnen zurück.
+; Monitors: $g_fVisFactor streckt das Bild, die Welt-Transformation streckt
+; die Formen mit; Texte zeichnet VisualizationDraw.au3 in Pixeln ohne sie.
 
 Global $g_bGDIPlusStarted = False
 
@@ -83,8 +83,11 @@ Func _InitVisualization()
     $g_hGraphics = _GDIPlus_GraphicsCreateFromHWND($g_hVisualizerGUI)
     $g_hBitmap = _GDIPlus_BitmapCreateFromGraphics($iWindowWidth, $iWindowHeight, $g_hGraphics)
     $g_hBackBuffer = _GDIPlus_ImageGetGraphicsContext($g_hBitmap)
+    $g_hVisScaleMatrix = _GDIPlus_MatrixCreate()
+    $g_hVisIdentityMatrix = _GDIPlus_MatrixCreate()
 
-    If $g_hGraphics = 0 Or $g_hBitmap = 0 Or $g_hBackBuffer = 0 Then
+    If $g_hGraphics = 0 Or $g_hBitmap = 0 Or $g_hBackBuffer = 0 Or _
+       $g_hVisScaleMatrix = 0 Or $g_hVisIdentityMatrix = 0 Then
         _LogError("Konnte GDI+-Objekte nicht erstellen")
         _CloseVisualization()
         Return False
@@ -94,11 +97,10 @@ Func _InitVisualization()
     _GDIPlus_GraphicsSetSmoothingMode($g_hBackBuffer, 4) ; SmoothingModeAntiAlias8x8
     _GDIPlus_GraphicsSetTextRenderingHint($g_hBackBuffer, 5) ; TextRenderingHintAntiAliasGridFit
 
-    ; Alles Gezeichnete streckt die Welt-Transformation auf das Bild
-    Local $hMatrix = _GDIPlus_MatrixCreate()
-    _GDIPlus_MatrixScale($hMatrix, $g_fVisFactor, $g_fVisFactor)
-    _GDIPlus_GraphicsSetTransform($g_hBackBuffer, $hMatrix)
-    _GDIPlus_MatrixDispose($hMatrix)
+    ; Die Formen zeichnet die streckende Transformation, Texte die Identität
+    ; in Pixeln (_DrawVisualizerText in VisualizationDraw.au3)
+    _GDIPlus_MatrixScale($g_hVisScaleMatrix, $g_fVisFactor, $g_fVisFactor)
+    _GDIPlus_GraphicsSetTransform($g_hBackBuffer, $g_hVisScaleMatrix)
 
     ; Skalierung berechnen
     _CalculateScale()
@@ -112,6 +114,7 @@ Func _InitVisualization()
     GUIRegisterMsg($WM_LBUTTONDOWN, "_OnVisualizerClick")
     GUIRegisterMsg($WM_MOUSEMOVE, "_OnVisualizerMouseMove")
     GUIRegisterMsg($WM_MOUSELEAVE, "_OnVisualizerMouseLeave")
+    GUIRegisterMsg($WM_ERASEBKGND, "_OnVisualizerEraseBkgnd")
 
     ; GUI anzeigen
     GUISetState(@SW_SHOW, $g_hVisualizerGUI)
@@ -166,6 +169,10 @@ Func _CloseVisualization()
     $g_hBitmap = 0
     If $g_hGraphics <> 0 Then _GDIPlus_GraphicsDispose($g_hGraphics)
     $g_hGraphics = 0
+    If $g_hVisScaleMatrix <> 0 Then _GDIPlus_MatrixDispose($g_hVisScaleMatrix)
+    $g_hVisScaleMatrix = 0
+    If $g_hVisIdentityMatrix <> 0 Then _GDIPlus_MatrixDispose($g_hVisIdentityMatrix)
+    $g_hVisIdentityMatrix = 0
 
     ; Gecachte Font-Familie freigeben
     _ReleaseFontFamily()
@@ -244,6 +251,20 @@ Func _OnVisualizerMouseLeave($hWnd, $iMsg, $wParam, $lParam)
     _UpdateVisualization()
 
     Return $GUI_RUNDEFMSG
+EndFunc
+
+; Neuzeichnen des Hintergrundes. Das Fenster hat keinen eigenen Zustand -
+; das Bild ist der Backbuffer. Ohne diesen Handler malte es bei der Anfrage
+; nur seinen grauen Grund: PrintWindow bekam eine leere Karte. Gezeichnet
+; wird der Backbuffer in den DC der Nachricht; 1 sagt: der Grund ist erledigt.
+Func _OnVisualizerEraseBkgnd($hWnd, $iMsg, $wParam, $lParam)
+    If $hWnd <> $g_hVisualizerGUI Or $g_hBitmap = 0 Then Return $GUI_RUNDEFMSG
+
+    Local $hGraphic = _GDIPlus_GraphicsCreateFromHDC($wParam)
+    If $hGraphic = 0 Then Return $GUI_RUNDEFMSG
+    _GDIPlus_GraphicsDrawImage($hGraphic, $g_hBitmap, 0, 0)
+    _GDIPlus_GraphicsDispose($hGraphic)
+    Return 1
 EndFunc
 
 ; Zeigt große Nummern auf den echten Monitoren

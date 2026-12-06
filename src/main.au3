@@ -15,6 +15,7 @@
 #include "modules\SliderLogic.au3"
 #include "modules\ConfigManager.au3"
 #include "modules\GUIControl.au3"
+#include "modules\MainWindow.au3"
 #include "modules\Logging.au3"
 #include "modules\Visualization.au3"
 #include "modules\AutoSlideMode.au3"

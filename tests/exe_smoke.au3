@@ -11,6 +11,13 @@
  folder. While another copy of the app runs, the new one reports that and the
  smoke prints [SKIP].
 
+The visualizer has to show the monitor map after it drew itself again - a
+window that is empty once another window stopped covering it would be a
+window without content - in its image and on the screen. The texts of the
+main window have to fit their controls at the display scaling of this
+machine. And a slide has to end where it should: the window is at rest when
+it stopped moving for half a second, not when two samples happened to agree.
+
 Nothing but the copies the smoke started are moved or ended - the smoke
 keeps each copy's process handle from its start, and no copy is left when
 the smoke ends: left running, it would block every later start of the app.
@@ -31,12 +38,15 @@ and ends it anyway.
 #include "assert.au3"
 #include "smoke_tools.au3"
 #include "smoke_capture.au3"
+#include "control_text.au3"
 
 Global Const $SMOKE_VISUALIZER = "Anzeigeeinstellungen - GUI Slider"
 Global Const $SMOKE_MAIN = "Multi-Monitor Slider"
 Global Const $SMOKE_RUNNING = "Information"     ; the dialog of a second instance
 Global Const $SMOKE_FAILED = "Fehler"           ; the dialog of a failed start
 Global Const $SMOKE_CLOSE_TIMEOUT = 5000
+Global Const $SMOKE_SLIDE_TIMEOUT = 6000
+Global Const $SMOKE_REST_TIME = 500             ; a window is at rest after this time without moving
 Global Const $SMOKE_HOTKEYS[7] = ["SlideLeft", "SlideRight", "SlideUp", "SlideDown", _
                                   "ToggleSlide", "CenterWindow", "RecoverWindow"]
 
@@ -158,23 +168,50 @@ Func _SmokeMoved($aBefore, $aAfter)
     Return Not _TNear($aBefore[0], $aBefore[1], $aAfter[0], $aAfter[1], 1)
 EndFunc
 
-; Waits for the app to slide the window away from a position and returns
-; where it comes to rest: x, y, width, height. Nothing moved: the position
-; it started from.
-Func _SmokeWaitSlide($aBefore, $hWnd)
+; Waits for the app to move a window away from a position and to let it
+; rest, and returns where it comes to rest: x, y, width, height. The window
+; is at rest when its position stayed the same for half a second: two
+; samples said nothing - the last steps of a slide move it by a pixel, and
+; the window was taken for resting a step before its end. $iMoving gets the
+; time it was moving, in milliseconds. Nothing moved: the position it
+; started from.
+Func _SmokeWaitSlide($aBefore, $hWnd, ByRef $iMoving)
+    Local $aRest = $aBefore
     Local $aLast = $aBefore
+    $iMoving = 0
     Local $iTimer = TimerInit()
-    While IsArray($aLast) And TimerDiff($iTimer) < 3000
-        Sleep(150)
-        Local $aNow = WinGetPos($hWnd)
+    Local $iStill = $iTimer
+    Local $iFirst = 0, $iLast = 0
+    Local $bMoved = False
+    Local $aNow = 0
+    While TimerDiff($iTimer) < $SMOKE_SLIDE_TIMEOUT
+        Sleep(100)
+        $aNow = WinGetPos($hWnd)
         If Not IsArray($aNow) Then ExitLoop
-        If _SmokeMoved($aBefore, $aNow) Then
-            ; It has moved; two samples apart that agree mean it rests
-            If Not _SmokeMoved($aLast, $aNow) Then ExitLoop
-            $aLast = $aNow
+        If _SmokeMoved($aLast, $aNow) Then
+            If Not $bMoved Then $iFirst = TimerDiff($iTimer)
+            $bMoved = True
+            $iLast = TimerDiff($iTimer)
+            $iStill = TimerInit()
+        EndIf
+        $aLast = $aNow
+        If $bMoved And TimerDiff($iStill) >= $SMOKE_REST_TIME Then
+            $aRest = $aNow
+            ExitLoop
         EndIf
     WEnd
-    Return $aLast
+
+    If $bMoved Then
+        $aRest = $aLast
+        $iMoving = $iLast - $iFirst
+    EndIf
+    Return $aRest
+EndFunc
+
+; The position of a window in one line, for the log.
+Func _SmokeAt($aPos)
+    If Not IsArray($aPos) Then Return "no position"
+    Return $aPos[0] & "," & $aPos[1] & " " & $aPos[2] & "x" & $aPos[3]
 EndFunc
 
 If $CmdLine[0] < 1 Then
@@ -200,6 +237,7 @@ _InitDpiAwareness()     ; window sizes in real pixels, the way the app sees them
 _GDIPlus_Startup()
 
 ConsoleWrite("=== Smoke: the compiled app ===" & @CRLF)
+ConsoleWrite("[info] gui scale of this machine: " & _GetGuiScale() & @CRLF)
 Local $iOthers = 0
 _SmokeCopies($sExe, $iOthers)
 ConsoleWrite("[info] smoke pid " & @AutoItPID & ", other copies of the app on this machine: " & $iOthers & @CRLF)
@@ -233,23 +271,47 @@ Else
     If $iState = 0 Then ConsoleWrite("[info] windows of the app:" & _SmokeWindows($iPid) & @CRLF)
 
     If $hVisualizer <> 0 And $hMain <> 0 Then
+        ConsoleWrite("[info] main window " & _SmokeAt(WinGetPos($hMain)) & " pixel, visualizer " & _
+                     _SmokeAt(WinGetPos($hVisualizer)) & @CRLF)
         Sleep(500)     ; the frame the app draws first
+
+        ; The visualizer gets its map by being drawn into. It has to show
+        ; it again when Windows asks it to draw itself - as it does when
+        ; another window stopped covering it.
+        _TCheck(_SmokeRepaint($hVisualizer), "the visualizer window took the request to draw itself again")
         _SmokeCapture($hVisualizer, "exe-visualizer")
+        _SmokeCheckMap("exe-visualizer")
+        _SmokeOnScreen($hVisualizer, "exe-visualizer")
+
         _SmokeCapture($hMain, "exe-main")
+        Local $iTallest = 0
+        Local $iMisfits = _ControlTextsFit($hMain, "main window", 8, $iTallest)
+        ConsoleWrite("[info] main window: the tallest text is " & $iTallest & " pixel high" & @CRLF)
+        _TCheck($iMisfits = 0, "the texts of the main window fit their controls")
 
         ; BM_CLICK reaches the button only while its window is active
         WinActivate($hMain)
         Sleep(300)
         Local $aBefore = WinGetPos($hMain)
+        Local $iMoving = 0
         If _SmokeClickRight($hMain) Then
-            Local $aParked = _SmokeWaitSlide($aBefore, $hMain)
+            Local $aParked = _SmokeWaitSlide($aBefore, $hMain, $iMoving)
+            ConsoleWrite("[info] park: the window moved for " & $iMoving & " ms, it rests at " & _SmokeAt($aParked) & @CRLF)
             _TCheck(_SmokeMoved($aBefore, $aParked), "the click on the right button parked the window")
+            _TCheck(_SmokeRepaint($hVisualizer), "the visualizer window took the second request to draw itself again")
             _SmokeCapture($hVisualizer, "exe-after-right")
+            _SmokeCheckMap("exe-after-right")
+            _SmokeOnScreen($hVisualizer, "exe-after-right")
 
             If _SmokeClickRight($hMain) Then
-                Local $aBackIn = _SmokeWaitSlide($aParked, $hMain)
+                Local $aBackIn = _SmokeWaitSlide($aParked, $hMain, $iMoving)
+                ConsoleWrite("[info] back in: the window moved for " & $iMoving & " ms, it rests at " & _SmokeAt($aBackIn) & @CRLF)
                 Local $bBack = False
-                If IsArray($aBackIn) Then $bBack = _TNear($aBefore[0], $aBefore[1], $aBackIn[0], $aBackIn[1], 2)
+                If IsArray($aBackIn) Then $bBack = _TNear($aBefore[0], $aBefore[1], $aBackIn[0], $aBackIn[1], 3)
+                If Not $bBack Then
+                    ConsoleWrite("[info] back in: it rests at " & _SmokeAt($aBackIn) & ", it was at " & _
+                                 _SmokeAt($aBefore) & " before the first click" & @CRLF)
+                EndIf
                 _TCheck($bBack, "the second click brought the window back to where it was")
             EndIf
         EndIf

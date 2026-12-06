@@ -185,3 +185,40 @@ Func _GetMonitorCoordinateScale($aRawMonitors)
     Return $fScale
 EndFunc
 
+; Die Anzeigeskalierung fuer die Maesse der Fenster
+;
+; Warum das noetig ist:
+; Die Maesse der Fenster des Sliders stehen in Einheiten von 100 %
+; Anzeigeskalierung. AutoIt rechnet eine Schrift in Punkt mit dem DPI des
+; Prozesses um, eine Massangabe aber nicht: Bei 200 % war jeder Text doppelt
+; so gross wie sein Platz - der Titel des Hauptfensters lief in die Tasten,
+; die Tasten in den Rand. _ScaleGui() rechnet jede Massangabe um, an der
+; das Fenster sie benutzt. In einem DPI-unaware Prozess bleibt alles beim
+; Alten.
+
+Global $g_fGuiScale = 0
+
+; Eine Massangabe in Einheiten von 100 % Anzeigeskalierung, in Pixel.
+Func _ScaleGui($iUnits)
+    If $g_fGuiScale = 0 Then $g_fGuiScale = _GetGuiScale()
+    Return Int($iUnits * $g_fGuiScale + 0.5)
+EndFunc
+
+; Die Anzeigeskalierung, wie sie dieser Prozess sieht: die Pixel pro Zoll
+; des Bildschirms, durch 96. 1 bei 100 %, 2 bei 200 % - und 1, wenn Windows
+; keinen Wert sagt.
+Func _GetGuiScale()
+    Local $hDC = 0
+    Local $aDC = DllCall("user32.dll", "handle", "GetDC", "hwnd", 0)
+    If Not @error Then $hDC = $aDC[0]
+    If $hDC = 0 Then Return 1.0
+
+    Local $iDpi = 0
+    Local $aDpi = DllCall("gdi32.dll", "int", "GetDeviceCaps", "handle", $hDC, "int", 90)     ; LOGPIXELSX
+    If Not @error Then $iDpi = $aDpi[0]
+    DllCall("user32.dll", "int", "ReleaseDC", "hwnd", 0, "handle", $hDC)
+
+    If $iDpi <= 0 Then Return 1.0
+    Return $iDpi / $DPI_DEFAULT
+EndFunc
+

@@ -33,11 +33,11 @@ KEYWORDS = {
 # this catches hallucinated APIs (e.g. RegisterWindowProc()).
 NATIVE_PREFIXES = (
     "GUI", "Tray", "Dll", "Ini", "File", "Dir", "Win", "String", "HotKey",
-    "Adlib", "OnAutoIt", "Mouse", "Timer", "Shell", "Tool",
+    "Adlib", "OnAutoIt", "Mouse", "Timer", "Shell", "Tool", "Control", "Pixel",
 )
 NATIVE_FUNCTIONS = frozenset({
     "Abs", "BitAND", "BitOR", "BitShift", "Call", "ConsoleWrite", "Hex", "Int",
-    "IsArray", "IsDeclared", "IsHWnd", "IsStruct", "MsgBox", "Number", "Opt",
+    "IsArray", "IsDeclared", "IsDllStruct", "IsHWnd", "MsgBox", "Number", "Opt",
     "ProcessClose", "ProcessExists", "ProcessList", "Ptr", "Round", "Run",
     "SetError", "Sleep", "Sqrt", "StdoutRead", "UBound",
 })

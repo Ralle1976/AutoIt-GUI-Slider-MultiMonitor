@@ -10,7 +10,8 @@
                             (the default; part of the gate) - and three of
                             them again at a forced display scaling of 200 %
  capture_proof.au3 live     live: the real desk of this machine, the window
-                            moved through the public _SliderSystem_* functions
+                            moved through the public _SliderSystem_* functions,
+                            and the configuration dialog of the facade
 
  The images go to tests/output/proof/. Nothing but the windows of this
  script is drawn or read.
@@ -22,6 +23,11 @@
 #include "assert.au3"
 #include "proof_pixels.au3"
 #include "proof_text.au3"
+#include "control_text.au3"
+
+; Texts of the configuration dialog that do not fit; set by the timer
+; function that measures the dialog while it is open
+Global $g_iProofDialogMisfits = -1
 
 Func _ProofRenderMode()
     Local $aTwo[2] = [1.0, 1.0]
@@ -103,6 +109,7 @@ Func _ProofRenderMode()
     _ProofRender("render-desk-in", $aDesk, $aThree, 1, 1070, 600, "")
     _ProofRender("render-desk-left", $aDesk, $aThree, 1, 0, 0, $POS_LEFT)
     _ProofRender("render-desk-right", $aDesk, $aThree, 2, 0, 0, $POS_RIGHT)
+    _ProofFrameInfo("render")
     _ProofCheckTexts("render")
 
     ; A machine with 200 % display scaling, forced: The visualizer starts
@@ -162,6 +169,7 @@ Func _ProofScaleMode($aSingle, $aOne, $aDesk, $aThree)
     Local $iY = Int(($aRects[3][1] + $aRects[3][3] / 2) * $g_fVisFactor)
     _OnVisualizerClick($g_hVisualizerGUI, 0, 0, BitOR($iX, BitShift($iY, -16)))
     _TCheck($g_iCurrentScreenNumber = 3, "scale 2: a click on monitor 3 makes it the current monitor")
+    _ProofFrameInfo("scale 2")
 EndFunc
 
 ; A mouse move to the middle of a drawn monitor, in pixels of the window
@@ -173,6 +181,48 @@ EndFunc
 ; A mouse move to a point of the window, the way Windows tells it to the visualizer
 Func _ProofMouseAt($iX, $iY)
     _OnVisualizerMouseMove($g_hVisualizerGUI, 0, 0, BitOR($iX, BitShift($iY, -16)))
+EndFunc
+
+; What a frame costs: twenty draws of the visualizer, timed. The number
+; tells whether the drawing stays quick at a display scaling - the slider
+; draws the map again at every step of its way.
+Func _ProofFrameInfo($sTag)
+    Local $iTimer = TimerInit()
+    For $i = 1 To 20
+        _DrawVisualization()
+    Next
+    ConsoleWrite("[info] " & $sTag & ": " & Round(TimerDiff($iTimer) / 20, 1) & " ms per frame at factor " & $g_fVisFactor & @CRLF)
+EndFunc
+
+; Measures the configuration dialog and closes it. The dialog runs a
+; message loop of its own, so this runs from a timer - and only on a dialog
+; of this process: a dialog of the user's own copy of the app stays open.
+Func _ProofCloseConfig()
+    Local $hConfig = 0
+    Local $aList = WinList("Slider System Konfiguration")
+    For $i = 1 To $aList[0][0]
+        If WinGetProcess($aList[$i][1]) = @AutoItPID Then $hConfig = $aList[$i][1]
+    Next
+    If $hConfig = 0 Then Return
+
+    AdlibUnregister("_ProofCloseConfig")
+    Local $iTallest = 0
+    $g_iProofDialogMisfits = _ControlTextsFit($hConfig, "config dialog", 8, $iTallest)
+    ConsoleWrite("[info] config dialog: the tallest text is " & $iTallest & " pixel high" & @CRLF)
+    WinClose($hConfig)
+EndFunc
+
+; The configuration dialog, opened and closed again: a GUI of its own with
+; labels and buttons, whose texts have to fit at the display scaling of
+; this machine.
+Func _ProofConfigDialog()
+    $g_iProofDialogMisfits = -1
+    AdlibRegister("_ProofCloseConfig", 500)
+    Local $bResult = _SliderSystem_ShowConfig()
+    Local $iError = @error
+    AdlibUnregister("_ProofCloseConfig")
+    _TCheck($bResult = True And $iError = 0, "live: the config dialog opened and closed")
+    _TCheck($g_iProofDialogMisfits = 0, "live: the texts of the config dialog fit their controls")
 EndFunc
 
 ; Parks the window at one side, through the public function of the direction.
@@ -227,6 +277,7 @@ Func _ProofLiveMode()
         _ProofCheckMarkerHides($i, $i)
         _ProofSave("live-monitor-" & $i)
     Next
+    _ProofFrameInfo("live")
     _ProofCheckTexts("live")
 
     ; Parked at every edge, and back in after each
@@ -244,6 +295,8 @@ Func _ProofLiveMode()
         _SliderSystem_SlideIn()
         _TCheck(_SliderSystem_IsSlideOut() = False, "live: the window is back in from " & $aSides[$i])
     Next
+
+    _ProofConfigDialog()
 
     _SliderSystem_EnableVisualizer(False)
     _SliderSystem_Cleanup()

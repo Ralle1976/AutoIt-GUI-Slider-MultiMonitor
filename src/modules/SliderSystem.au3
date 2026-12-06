@@ -319,38 +319,40 @@ EndFunc
 
 ; Zeigt eine Konfigurations-GUI mit Status, Monitor-Setup und Visualizer-Schalter.
 ; Laeuft im Message-Modus, auch wenn der Host im OnEvent-Modus arbeitet.
+; Die Maesse stehen in Einheiten von 100 % Anzeigeskalierung und wachsen
+; mit der Skalierung des Host-Prozesses (_ScaleGui), so wie die Schrift.
 Func _SliderSystem_ShowConfig()
     If Not $__SliderSystem_bInitialized Then Return SetError(1, 0, False)
 
-    Local $hConfigGUI = GUICreate("Slider System Konfiguration", 450, 350, -1, -1, -1, $WS_EX_TOOLWINDOW)
+    Local $hConfigGUI = GUICreate("Slider System Konfiguration", _ScaleGui(450), _ScaleGui(350), -1, -1, -1, $WS_EX_TOOLWINDOW)
     GUISetBkColor(0xF0F0F0, $hConfigGUI)
 
     ; Titel
-    Local $lblTitle = GUICtrlCreateLabel("Slider System Konfiguration", 10, 10, 430, 25, 1)
+    Local $lblTitle = GUICtrlCreateLabel("Slider System Konfiguration", _ScaleGui(10), _ScaleGui(10), _ScaleGui(430), _ScaleGui(25), 1)
     GUICtrlSetFont($lblTitle, 12, 800)
 
     ; Aktuelle Informationen
-    GUICtrlCreateGroup("Aktuelle Informationen", 10, 50, 430, 100)
-    GUICtrlCreateLabel("Monitor: " & _SliderSystem_GetCurrentMonitor(), 20, 75, 200, 20)
-    GUICtrlCreateLabel("Status: " & (_SliderSystem_IsSlideOut() ? "OUT" : "IN"), 20, 95, 200, 20)
-    GUICtrlCreateLabel("Position: " & _SliderSystem_GetSlidePosition(), 20, 115, 200, 20)
-    GUICtrlCreateLabel("Modus: " & _SliderSystem_GetMode(), 20, 135, 200, 20)
+    GUICtrlCreateGroup("Aktuelle Informationen", _ScaleGui(10), _ScaleGui(50), _ScaleGui(430), _ScaleGui(100))
+    GUICtrlCreateLabel("Monitor: " & _SliderSystem_GetCurrentMonitor(), _ScaleGui(20), _ScaleGui(75), _ScaleGui(200), _ScaleGui(20))
+    GUICtrlCreateLabel("Status: " & (_SliderSystem_IsSlideOut() ? "OUT" : "IN"), _ScaleGui(20), _ScaleGui(95), _ScaleGui(200), _ScaleGui(20))
+    GUICtrlCreateLabel("Position: " & _SliderSystem_GetSlidePosition(), _ScaleGui(20), _ScaleGui(115), _ScaleGui(200), _ScaleGui(20))
+    GUICtrlCreateLabel("Modus: " & _SliderSystem_GetMode(), _ScaleGui(20), _ScaleGui(135), _ScaleGui(200), _ScaleGui(20))
 
     ; Monitor-Informationen: die Geometrie, mit der der Slider gerade arbeitet.
     ; Eine Neuerkennung an dieser Stelle wuerde die Monitor-Nummern verschieben.
     Local $aMonitors = $g_aMonitors
     If Not _IsUsableMonitorArray($aMonitors) Then $aMonitors = _GetMonitorsFallback()
-    GUICtrlCreateGroup("Monitor-Setup", 10, 160, 430, 100)
+    GUICtrlCreateGroup("Monitor-Setup", _ScaleGui(10), _ScaleGui(160), _ScaleGui(430), _ScaleGui(100))
     Local $sMonitorInfo = "Erkannte Monitore: " & $aMonitors[0][0] & @CRLF
     For $i = 1 To $aMonitors[0][0]
         $sMonitorInfo &= "Monitor " & $i & ": " & $aMonitors[$i][0] & "x" & $aMonitors[$i][1] & " @ " & $aMonitors[$i][2] & "," & $aMonitors[$i][3] & @CRLF
     Next
-    GUICtrlCreateEdit($sMonitorInfo, 20, 185, 410, 70, BitOR(0x0004, 0x0800))  ; ES_MULTILINE | ES_READONLY
+    GUICtrlCreateEdit($sMonitorInfo, _ScaleGui(20), _ScaleGui(185), _ScaleGui(410), _ScaleGui(70), BitOR(0x0004, 0x0800))  ; ES_MULTILINE | ES_READONLY
 
     ; Funktionen
-    GUICtrlCreateGroup("Funktionen", 10, 270, 430, 50)
-    Local $btnVisualizer = GUICtrlCreateButton("Visualizer Ein/Aus", 20, 290, 120, 25)
-    Local $btnClose = GUICtrlCreateButton("Schliessen", 350, 290, 80, 25)
+    GUICtrlCreateGroup("Funktionen", _ScaleGui(10), _ScaleGui(270), _ScaleGui(430), _ScaleGui(50))
+    Local $btnVisualizer = GUICtrlCreateButton("Visualizer Ein/Aus", _ScaleGui(20), _ScaleGui(290), _ScaleGui(120), _ScaleGui(25))
+    Local $btnClose = GUICtrlCreateButton("Schliessen", _ScaleGui(350), _ScaleGui(290), _ScaleGui(80), _ScaleGui(25))
 
     GUISetState(@SW_SHOW, $hConfigGUI)
 

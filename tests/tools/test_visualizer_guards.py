@@ -148,13 +148,43 @@ class VisualizerGuardTests(unittest.TestCase):
         control = read_source(VISUALIZER)
         init = body(control, "_InitVisualization")
         self.assertIn("_VisPixels($g_iVisWidth)", init, "the window counts in pixels")
-        self.assertIn("_GDIPlus_MatrixScale($hMatrix, $g_fVisFactor, $g_fVisFactor)", init)
-        self.assertIn("_GDIPlus_GraphicsSetTransform($g_hBackBuffer, $hMatrix)", init,
+        self.assertIn("_GDIPlus_MatrixScale($g_hVisScaleMatrix, $g_fVisFactor, $g_fVisFactor)", init)
+        self.assertIn("_GDIPlus_GraphicsSetTransform($g_hBackBuffer, $g_hVisScaleMatrix)", init,
                       "the drawing stays in units of the layout")
         for name in ("_OnVisualizerClick", "_OnVisualizerMouseMove"):
             handler = body(control, name)
             self.assertIn("_VisUnits($iX)", handler, name)
             self.assertIn("_VisUnits($iY)", handler, name)
+
+    def test_texts_are_drawn_in_pixels_of_the_image(self):
+        # The world transform scaled the layout, and the font came out of the
+        # graphics in points on top of that: at 200 % a text was twice the
+        # size of the box the layout had planned for it.
+        draw = read_source(DRAW)
+        texts = body(draw, "_DrawVisualizerText")
+        self.assertTrue(texts, "every text goes through _DrawVisualizerText")
+        self.assertNotIn("_GDIPlus_GraphicsDrawStringEx(", draw.replace(texts, ""),
+                         "a text drawn anywhere else is scaled twice")
+        self.assertIn("_CreateVisualizerFont($iSize * $g_fVisFactor, $iStyle)", texts,
+                      "the font carries the display scaling")
+        self.assertLess(texts.index("_GDIPlus_GraphicsSetTransform($g_hBackBuffer, $g_hVisIdentityMatrix)"),
+                        texts.index("_GDIPlus_GraphicsDrawStringEx("),
+                        "a text is drawn without the world transform")
+        self.assertIn("_GDIPlus_GraphicsSetTransform($g_hBackBuffer, $g_hVisScaleMatrix)", texts,
+                      "the transform of the layout comes back after the text")
+
+    def test_visualizer_paints_itself_again(self):
+        # The image reached the window only by drawing it onto the device
+        # context of the window. Asked for a redraw - uncovered, or captured
+        # with WM_PRINT - the window showed nothing but the grey of Windows.
+        control = read_source(VISUALIZER)
+        self.assertIn('GUIRegisterMsg($WM_ERASEBKGND, "_OnVisualizerEraseBkgnd")', control)
+        erase = body(control, "_OnVisualizerEraseBkgnd")
+        self.assertTrue(erase, "the window needs the handler for WM_ERASEBKGND")
+        self.assertIn("_GDIPlus_GraphicsDrawImage($hGraphic, $g_hBitmap, 0, 0)", erase,
+                      "the handler draws the back buffer into the device context of the message")
+        self.assertTrue(erase.rstrip().endswith("Return 1\nEndFunc"),
+                        "the handler reports that it erased the background")
 
     def test_number_yields_to_the_marker(self):
         # The number sat in the middle of the monitor, under the translucent

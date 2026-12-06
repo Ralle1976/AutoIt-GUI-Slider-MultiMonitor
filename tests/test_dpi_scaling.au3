@@ -90,4 +90,20 @@ Next
 
 ConsoleWrite("mode=" & _GetDpiAwarenessName($iMode) & " monitors=" & $aMonitors[0][0] & _
              " dpi1=" & _GetMonitorDpi(1) & " scale1=" & $g_aMonitorScaling[1] & @CRLF)
+
+; The factor the GUI sizes grow by: the display scaling of the screen,
+; measured a second time straight from the device context of the screen.
+; The window sizes are checked against real texts by exe_smoke.au3.
+Local $iLogPixels = 0
+Local $aScreen = DllCall("user32.dll", "handle", "GetDC", "hwnd", 0)
+If Not @error Then
+    Local $aCaps = DllCall("gdi32.dll", "int", "GetDeviceCaps", "handle", $aScreen[0], "int", 90)     ; LOGPIXELSX
+    If Not @error Then $iLogPixels = $aCaps[0]
+    DllCall("user32.dll", "int", "ReleaseDC", "hwnd", 0, "handle", $aScreen[0])
+EndIf
+ConsoleWrite("gui scale=" & _GetGuiScale() & " screen dpi=" & $iLogPixels & @CRLF)
+_TCheck(Int(100 * _GetGuiScale() + 0.5) = Int(100 * $iLogPixels / $DPI_DEFAULT + 0.5), _
+        "the GUI scale is the display scaling of the screen (" & $iLogPixels & " dpi)")
+_TCheck(_ScaleGui(100) = Int(100 * _GetGuiScale() + 0.5) And _ScaleGui(0) = 0, _
+        "the GUI sizes grow with the scale, and zero stays zero")
 _TFinish()

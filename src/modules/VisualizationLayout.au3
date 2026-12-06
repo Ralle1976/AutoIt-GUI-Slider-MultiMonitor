@@ -17,6 +17,10 @@ Global $g_hVisualizerGUI = 0
 Global $g_hGraphics = 0
 Global $g_hBitmap = 0
 Global $g_hBackBuffer = 0
+; Die zwei Transformationen des Backbuffers: Die streckende zeichnet die
+; Formen in Einheiten des Layouts, die Identität zeichnet Texte in Pixeln
+Global $g_hVisScaleMatrix = 0
+Global $g_hVisIdentityMatrix = 0
 Global $g_iVisWidth = 600
 Global $g_iVisHeight = 400
 Global $g_fScale = 0.1  ; Skalierungsfaktor für die Darstellung
