@@ -53,6 +53,12 @@ Func _SlideWindow($hWindow, $iScreenNum = Default, $sSide = Default, $sInOrOut =
     $g_bWindowIsOut = ($sInOrOut = $ANIM_OUT)
     _LogDebug("Setze g_bWindowIsOut=" & $g_bWindowIsOut)
 
+    ; Das Fenster steht jetzt auf dem Monitor, fuer den der Faktor gesetzt
+    ; wurde: seine Groesse und seine Schriften gehoeren dorthin. Ein
+    ; geparktes Fenster behaelt seine Groesse - es wird neu gemessen, wenn es
+    ; wieder einfaehrt.
+    If $g_bAppMainGui And $hWindow = $g_hMainGUI Then _ApplyMainGuiScale()
+
     If $sInOrOut = $ANIM_OUT Then
         $g_sWindowIsAt = $sSide
         _LogDebug("Slide OUT - Setze g_sWindowIsAt='" & $sSide & "'")
@@ -78,7 +84,7 @@ Func __PerformSlideAnimation($hWindow, $iScreenNum, $sSide, $sInOrOut)
     ; dem es landet - vor der Fahrt, damit das Parkziel zur Groesse des
     ; Fensters passt. Die Schriften bleiben unberuehrt: sie entstehen in der
     ; DPI des Monitors, auf dem das Fenster gerade steht.
-    If $hWindow = $g_hMainGUI Then _ScaleMainGuiTo($iScreenNum)
+    If $g_bAppMainGui And $hWindow = $g_hMainGUI Then _ScaleMainGuiTo($iScreenNum)
 
     Local $aWindowPos = WinGetPos($hWindow)
     If Not IsArray($aWindowPos) Then
@@ -131,7 +137,7 @@ Func __PerformSlideAnimation($hWindow, $iScreenNum, $sSide, $sInOrOut)
 
     ; Das Fenster steht jetzt auf dem anderen Monitor: die Schriften neu, sie
     ; entstehen mit der DPI dieses Monitors.
-    If $hWindow = $g_hMainGUI Then _RefreshMainGuiFonts()
+    If $g_bAppMainGui And $hWindow = $g_hMainGUI Then _RefreshMainGuiFonts()
 
     _LogWindowPosition($hWindow, "Nach Animation")
     

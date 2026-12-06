@@ -52,6 +52,8 @@ In CI läuft die Suite bei jedem Pull Request und bei jedem Push auf `main`
 | `test_facade_guards.py` | die Guards für Parken/Einfahren und die öffentliche API |
 | `test_tray_guard.py` | die Tray-Regel `TRAY001` und das Tray-Wiring der Quellen |
 | `test_frame_rule.py` | die Frame-Regeln `FRAME001` und `FRAME002` |
+| `tests/probe_dpi_move.au3` | Messung: was ein Fenster auf einem Monitor mit anderer Anzeigeskalierung tut - die DPI des Fensters folgt dem Monitor, seine Groesse und seine Schrift nicht |
+| `tests/probe_control_api.au3` | Messung: welcher Aufruf ein Control verschiebt - `GUICtrlSetPos` verschiebt, `SetWindowPos` verschiebt und misst |
 
 ## Komplett-Gate
 

@@ -41,6 +41,12 @@ Global $g_aMainGuiFonts[3][3]
 ; bedeutet: das Fenster steht auf einem anderen Monitor.
 Global $g_iMainGuiFontDpi = 0
 
+; Das Fenster der App - nicht das Fenster eines Hosts, der die UDF
+; einbindet. In $g_hMainGUI steht das Fenster, das der Schieber fährt; bei
+; einem Host ist das sein Fenster, und seine Anzeigeskalierung zu setzen
+; waere nicht die Aufgabe dieses Programms.
+Global $g_bAppMainGui = False
+
 ; Erstellt das Haupt-GUI
 Func _CreateMainGUI()
     ; Die Masse der Schriften in Punkt
@@ -99,6 +105,7 @@ Func _CreateMainGUI()
     ; Die Schriften sind mit der DPI des Monitors entstanden, auf dem das
     ; Fenster jetzt steht.
     $g_iMainGuiFontDpi = _GetWindowDpi($g_hMainGUI)
+    $g_bAppMainGui = True
 
     Return True
 EndFunc
@@ -271,5 +278,17 @@ Func _ScaleMainGuiTo($iMonitor)
 
     If $g_bWindowIsOut Then Return True
     _LayoutMainGui($fScale)
+    Return True
+EndFunc
+
+; Legt das Hauptfenster neu an: seine Groesse, die Lage seiner Controls und
+; die Schriften. Wird aufgerufen, wenn das Fenster auf dem Monitor steht,
+; fuer den der Faktor gesetzt wurde - etwa nachdem es wieder eingefahren
+; ist.
+Func _ApplyMainGuiScale()
+    If Not IsHWnd($g_hMainGUI) Then Return False
+    If $g_bWindowIsOut Then Return False
+    _LayoutMainGui($g_fGuiScale)
+    _RefreshMainGuiFonts()
     Return True
 EndFunc
