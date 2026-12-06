@@ -1,0 +1,180 @@
+﻿#cs ----------------------------------------------------------------------------
+ Visual proof of the monitor visualizer
+
+ Writes PNG images of what the visualizer draws - the back buffer of the
+ real visualizer window, filled by the same functions the app uses - and
+ checks the drawn pixels against the window they describe (proof_pixels.au3).
+
+ capture_proof.au3          render: eight desk layouts drawn from synthetic
+                            monitor data, the same images on every machine
+                            (the default; part of the gate)
+ capture_proof.au3 live     live: the real desk of this machine, the window
+                            moved through the public _SliderSystem_* functions
+
+ The images go to tests/output/proof/. Nothing but the windows of this
+ script is drawn or read.
+
+ Exit code 1 and an [ERROR] line when a check fails.
+#ce ----------------------------------------------------------------------------
+
+#include "../SliderSystem.au3"
+#include "assert.au3"
+#include "proof_pixels.au3"
+
+Func _ProofRenderMode()
+    Local $aTwo[2] = [1.0, 1.0]
+    Local $aMixed[2] = [1.0, 1.5]
+
+    ; Two monitors with a desk-wide gap between them
+    Local $aFlatGap[8] = [1920, 1080, 0, 0, 1920, 1080, 3000, 0]
+    Local $aGap = _ProofDesk($aFlatGap)
+
+    ; A wide monitor below a small one, no gap - the upper one has the higher
+    ; number, so it is drawn after the lower one
+    Local $aFlatStack[8] = [2560, 1440, 0, 1080, 1920, 1080, 320, 0]
+    Local $aStack = _ProofDesk($aFlatStack)
+
+    ; Two monitors sharing an edge
+    Local $aFlatSeam[8] = [1920, 1080, 0, 0, 1920, 1080, 1920, 0]
+    Local $aSeam = _ProofDesk($aFlatSeam)
+
+    ; Twelve in a row: four rows of legend
+    Local $aTwelve[12] = [1.0, 1.25, 1.5, 2.0, 1.0, 1.25, 1.5, 2.0, 1.0, 1.25, 1.5, 2.0]
+    Local $aFlatRow[48]
+    For $i = 0 To 11
+        $aFlatRow[$i * 4] = 1920
+        $aFlatRow[$i * 4 + 1] = 1080
+        $aFlatRow[$i * 4 + 2] = $i * 1940
+        $aFlatRow[$i * 4 + 3] = 0
+    Next
+    Local $aRow = _ProofDesk($aFlatRow)
+
+    Local $aFlatOne[4] = [3840, 2160, 0, 0]
+    Local $aSingle = _ProofDesk($aFlatOne)
+    Local $aOne[1] = [2.0]
+
+    ; A desk of three: a wide one, a portrait one to its right, one more
+    ; across a gap to the left
+    Local $aFlatDesk[12] = [2560, 1440, 0, 0, 1440, 2560, 2560, -1200, 1920, 1200, -2600, 120]
+    Local $aDesk = _ProofDesk($aFlatDesk)
+    Local $aThree[3] = [1.0, 1.5, 1.0]
+
+    ; The real visualizer; the slider window is a stand-in that stays hidden
+    Local $hWindow = GUICreate("", $g_iGUIWidth, $g_iGUIHeight, 0, 0, BitOR($WS_POPUP, $WS_BORDER))
+    $g_hMainGUI = $hWindow
+    _ProofUseDesk($aGap, $aTwo)
+
+    If Not _InitVisualization() Then
+        ConsoleWrite("[ERROR] the visualizer did not initialize" & @CRLF)
+        GUIDelete($hWindow)
+        Exit 1
+    EndIf
+    GUISetState(@SW_HIDE, $g_hVisualizerGUI)
+
+    _ProofRender("render-gap", $aGap, $aTwo, 2, 3300, 300, "")
+    _ProofCheckJoin(1, 2, True)
+
+    _ProofRender("render-stacked", $aStack, $aMixed, 2, 1000, 400, "")
+    _ProofCheckJoin(1, 2, False)
+    _ProofCheckSeam(1, $POS_TOP)
+
+    ; Parked at the edge the second monitor shares with the first: the body of
+    ; the window hangs over the first, the visible edge lies on the second
+    _ProofRender("render-seam-left", $aSeam, $aTwo, 2, 0, 0, $POS_LEFT)
+
+    _ProofRender("render-row12", $aRow, $aTwelve, 10, 0, 0, $POS_BOTTOM)
+
+    _ProofRender("render-single", $aSingle, $aOne, 1, 1500, 900, "")
+
+    _ProofRender("render-desk-in", $aDesk, $aThree, 1, 1070, 600, "")
+    _ProofRender("render-desk-left", $aDesk, $aThree, 1, 0, 0, $POS_LEFT)
+    _ProofRender("render-desk-right", $aDesk, $aThree, 2, 0, 0, $POS_RIGHT)
+
+    GUIDelete($hWindow)
+    $g_hMainGUI = 0
+    _CloseVisualization()
+    _TFinish()
+EndFunc
+
+; Parks the window at one side, through the public function of the direction.
+Func _ProofSlideOut($sSide)
+    Switch $sSide
+        Case $POS_LEFT
+            _SliderSystem_SlideLeft()
+        Case $POS_RIGHT
+            _SliderSystem_SlideRight()
+        Case $POS_TOP
+            _SliderSystem_SlideUp()
+        Case Else
+            _SliderSystem_SlideDown()
+    EndSwitch
+EndFunc
+
+Func _ProofLiveMode()
+    ; The facade opens the log itself: the file goes to the temp directory
+    Local $sLogFile = @TempDir & "\gui-slider-proof.log"
+    $g_sLogFilePath = $sLogFile
+
+    Local $hGUI = GUICreate("Slider System Proof", $g_iGUIWidth, $g_iGUIHeight)
+    GUISetState(@SW_SHOW, $hGUI)
+    $g_iAnimationSpeed = 1     ; keep the proof short - the animation takes both
+    $g_iSlideSteps = 4
+
+    If Not _SliderSystem_Init($hGUI) Then
+        ConsoleWrite("[ERROR] live: the slider system did not initialize" & @CRLF)
+        GUIDelete($hGUI)
+        Exit 1
+    EndIf
+    _SliderSystem_EnableVisualizer(True)
+    _SliderSystem_SetMode("Direct")     ; every direction parks the window
+
+    Local $iCount = $g_aMonitors[0][0]
+    Local $iStart = _SliderSystem_GetCurrentMonitor()
+
+    ; The window on every monitor of this desk, one after the other
+    For $i = 1 To $iCount
+        _CenterOnMonitor($hGUI, $i)
+        $g_iHoveredMonitor = 0
+        _SliderSystem_UpdateVisualizer()
+        _TCheck(_SliderSystem_GetCurrentMonitor() = $i, "live: the window on monitor " & $i & " makes it the current monitor")
+        _ProofCheckMonitors($i)
+        _ProofCheckMarker($i, "")
+        _ProofSave("live-monitor-" & $i)
+    Next
+
+    ; Parked at every edge, and back in after each
+    Local $aSides[4] = [$POS_LEFT, $POS_RIGHT, $POS_TOP, $POS_BOTTOM]
+    For $i = 0 To 3
+        _CenterOnMonitor($hGUI, $iStart)
+        _ProofSlideOut($aSides[$i])
+        Local $bOut = _SliderSystem_IsSlideOut()
+        Local $sAt = _SliderSystem_GetSlidePosition()
+        _TCheck($bOut And $sAt = $aSides[$i], "live: the window is parked at " & $aSides[$i])
+        $g_iHoveredMonitor = 0
+        _SliderSystem_UpdateVisualizer()
+        _ProofCheckMarker($iStart, $aSides[$i])
+        _ProofSave("live-parked-" & StringLower($aSides[$i]))
+        _SliderSystem_SlideIn()
+        _TCheck(_SliderSystem_IsSlideOut() = False, "live: the window is back in from " & $aSides[$i])
+    Next
+
+    _SliderSystem_EnableVisualizer(False)
+    _SliderSystem_Cleanup()
+    GUIDelete($hGUI)
+    FileDelete($sLogFile)
+    _TFinish()
+EndFunc
+
+DirCreate($g_sProofDir)
+
+Local $sMode = "render"
+If $CmdLine[0] >= 1 Then $sMode = $CmdLine[1]
+
+If $sMode = "live" Then
+    ConsoleWrite("=== Proof: the visualizer on this desk ===" & @CRLF)
+    _InitDpiAwareness()
+    _ProofLiveMode()
+EndIf
+
+ConsoleWrite("=== Proof: the visualizer on eight desk layouts ===" & @CRLF)
+_ProofRenderMode()
