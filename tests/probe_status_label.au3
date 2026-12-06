@@ -30,6 +30,10 @@ EndIf
 GUISetState(@SW_SHOW, $g_hMainGUI)
 Sleep(400)
 
+; The way of the app: the factor of the monitor, then the window on it
+_SetGuiScale(_GetMonitorScale(1))
+ConsoleWrite("PROBE: the factor of the app: " & $g_fGuiScale & @CRLF)
+
 Local $iStatus = $g_idLblStatus
 ConsoleWrite("PROBE: the number of the status label: " & $iStatus & @CRLF)
 
@@ -48,6 +52,7 @@ ConsoleWrite("PROBE: after _UpdateStatus: '" & ControlGetText($g_hMainGUI, "", $
 ; And the way of the app at the start
 _ShowGUI()
 Sleep(400)
+RefreshMainGuiFonts()
 ConsoleWrite("PROBE: after _ShowGUI: '" & ControlGetText($g_hMainGUI, "", $sID) & "'" & @CRLF)
 ConsoleWrite("PROBE: the status number now: " & $g_idLblStatus & @CRLF)
 
@@ -56,6 +61,16 @@ Local $iWidth = 0
 Local $iHeight = 0
 Local $bMeasured = _ControlTextSize(ControlGetHandle($g_hMainGUI, "", $sID), $aText, $iWidth, $iHeight)
 ConsoleWrite("PROBE: measured: " & $bMeasured & " " & $iWidth & "x" & $iHeight & @CRLF)
+
+; The way of the app: the window on the monitor with 200 %
+_CenterOnMonitor($g_hMainGUI, 1)
+Sleep(600)
+_RefreshMainGuiFonts()
+Sleep(300)
+Local $aAfter = ControlGetPos($g_hMainGUI, "", $sID)
+ConsoleWrite("PROBE: after the move: " & $aAfter[0] & "," & $aAfter[1] & " " & _
+             $aAfter[2] & "x" & $aAfter[3] & " text: '" & ControlGetText($g_hMainGUI, "", $sID) & "'" & @CRLF)
+ConsoleWrite("PROBE: the window: " & WinGetPos($g_hMainGUI)[2] & "x" & WinGetPos($g_hMainGUI)[3] & @CRLF)
 
 GUIDelete($g_hMainGUI)
 $g_hMainGUI = 0
