@@ -16,9 +16,11 @@
  whole frame, with its info button. The image is taken after the request: it
  does not tell whether the window answered the request itself or the main
  loop of the app had drawn again by then - the live proof asks the handler
- of the window in its own process (proof_repaint.au3). And a slide has to
- end where it should: the window is at rest when it stopped moving for half
- a second, not when two samples happened to agree.
+of the window in its own process (proof_repaint.au3). The image of the
+main window has to show its five buttons, and the screen has to show the
+face of its left button where the image shows it (smoke_main.au3). And a
+slide has to end where it should: the window is at rest when it stopped
+moving for half a second, not when two samples happened to agree.
 
  Before anything moves the smoke prints what the app costs at rest: its
  processor time over two seconds, a line of information without a check.
@@ -50,6 +52,7 @@ and ends it anyway.
 #include "smoke_tools.au3"
 #include "smoke_capture.au3"
 #include "smoke_click.au3"
+#include "smoke_main.au3"
 
 Global Const $SMOKE_VISUALIZER = "Anzeigeeinstellungen - GUI Slider"
 Global Const $SMOKE_MAIN = "Multi-Monitor Slider"
@@ -283,7 +286,9 @@ Else
         _SmokeCheckFrame("exe-visualizer")
         _SmokeOnScreen($hVisualizer, "exe-visualizer")
 
-        _SmokeCapture($hMain, "exe-main")
+        _SmokeCapture($hMain, "exe-main", 0)
+        _SmokeCheckButtons($hMain, "exe-main")
+        _SmokeMainOnScreen($hMain, "exe-main")
 
         Local $aBefore = WinGetPos($hMain)
         Local $iMoving = 0

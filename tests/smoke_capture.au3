@@ -11,9 +11,13 @@
  in the process of the live proof (proof_repaint.au3). _SmokeCheckMap then
  reads the map in the image, and _SmokeOnScreen compares a point of it with
  the screen. _SmokeCheckFrame reads the info button in it, the last thing a
- frame draws: an image without it shows a frame half drawn.
+frame draws: an image without it shows a frame half drawn.
 
- Used by exe_smoke.au3.
+PrintWindow is called with one of two flags. The visualizer is taken with
+the one for the full content first, as it always was; the main window the
+plain way first (smoke_main.au3 says why).
+
+Used by exe_smoke.au3.
 #ce ----------------------------------------------------------------------------
 
 #include-once
@@ -36,7 +40,9 @@ Global Const $SMOKE_BUTTON[2] = [0.9167, 0.075]
 Global $SMOKE_POINTS[5][2] = [[0.2, 0.2], [0.4, 0.4], [0.8, 0.4], [0.4, 0.8], [0.8, 0.8]]
 
 ; Writes an image of a window as it is on screen: its own content only.
-Func _SmokeCapture($hWnd, $sName)
+; $iFlag is the way of PrintWindow the image is tried first; the other
+; one is the fallback.
+Func _SmokeCapture($hWnd, $sName, $iFlag = $SMOKE_FULL_CONTENT)
     Local $sPath = $SMOKE_PROOF_DIR & "\" & $sName & ".png"
     Local $sWhy = "the window has no position"
     Local $sFlag = ""
@@ -45,10 +51,13 @@ Func _SmokeCapture($hWnd, $sName)
     Local $aPos = WinGetPos($hWnd)
     If IsArray($aPos) Then
         $sWhy = "the window does not answer"
-        ; PrintWindow waits for the window; the full-content flag gives a
-        ; black image on some systems, so the plain call is the fallback
+        ; PrintWindow waits for the window; the first way can fail on a
+        ; system - the full-content flag gave a black image on some - so
+        ; the other one is tried next
         If _SmokeAwake($hWnd) Then
-            Local $aFlags[2] = [$SMOKE_FULL_CONTENT, 0]
+            Local $iOther = 0
+            If $iFlag = 0 Then $iOther = $SMOKE_FULL_CONTENT
+            Local $aFlags[2] = [$iFlag, $iOther]
             For $i = 0 To 1
                 $sFlag = "plain"
                 If $aFlags[$i] = $SMOKE_FULL_CONTENT Then $sFlag = "full content"

@@ -1,7 +1,7 @@
 # The complete gate of the GUI Slider, for a Windows machine with AutoIt and
 # Python.
 # It clones the branch, runs the offline check suite, the proof rendered and
-# live, seven red runs (a change that has to turn the proof or the smoke red),
+# live, eight red runs (a change that has to turn the proof or the smoke red),
 # the builds of both architectures with the smoke of each - and pushes the
 # proof images to the job branch when they are strictly green.
 #
@@ -37,7 +37,7 @@ $script:TimedOut = $false
 $script:Push = ""
 $script:Apps = @()
 
-Say "JOB: gate, proof, seven red runs, builds, exe smoke"
+Say "JOB: gate, proof, eight red runs, builds, exe smoke"
 $stale = @(Get-CimInstance Win32_Process -Filter "Name='GUI-Slider.exe'" | Where-Object { $_.ExecutablePath -like "*\gui-slider-gate-*\*" })
 Say ("STALE-GATE-APP: " + $stale.Count)
 foreach ($proc in $stale) { Stop-Tree $proc.ProcessId }
@@ -241,6 +241,20 @@ if (Set-Mutation "src\modules\MonitorDetection.au3" $numbered '    Local $sName 
 } else { $script:Keep = $true }
 Say ("RED-NUMBER: " + $rednumber + " (the main window numbers the monitors one off, live)")
 
+# Red run 8: three buttons of the main window lie outside the window. The
+# live proof measures whether the texts of the main window fit, and they
+# still do; the smoke reads the image of the compiled app for its five
+# buttons and has to say so
+$redbuttons = "skipped"
+if (Set-Mutation "src\modules\MainWindow.au3" '_ScaleGui(80), _ScaleGui(60), _ScaleGui(40))' '_ScaleGui(380), _ScaleGui(60), _ScaleGui(40))') {
+    $exe = Join-Path $redDir "buttons\GUI-Slider.exe"
+    if ((Build-Exe "build-red-buttons" $exe "/x64") -eq "ok") {
+        $redbuttons = Red-Run "red-buttons-smoke" $smokeScript ('"' + $exe + '"') 240 "^\[FAIL\] exe-main: the image shows the buttons of the main window"
+    } else { $redbuttons = "not built" }
+} else { $script:Keep = $true }
+Undo-Mutation "src\modules\MainWindow.au3"
+Say ("RED-BUTTONS: " + $redbuttons + " (three buttons outside the window, smoke)")
+
 $restored = @(git -C $repo status --short).Count
 Say ("RESTORED: " + $restored)
 Start-Sleep -Seconds 6
@@ -256,5 +270,5 @@ if ($script:Keep) {
     if (Test-Path $work) { $removed = $false }
 }
 if ($script:Push -eq "") { $script:Push = "none" }
-Say ("FINAL: git " + $git + " | gate " + $verdict + " au3check " + $clean + " tests " + $testsOk + " | render " + $render + $(if ($renderOk) { " green" } else { " NOT GREEN" }) + " | live " + $live + $(if ($liveOk) { " green" } else { " NOT GREEN" }) + " | red-draw " + $red + " | red-font " + $redfont + " | build " + $build + " | smoke " + $smoke + " | red-gui " + $redgui + " | red-repaint " + $redrepaint + " | red-frame " + $redframe + " | red-number " + $rednumber + " | red-paint " + $redpaint + " | restored " + $restored + " | push " + $script:Push + " | stale-app " + $stale.Count + " left " + $left.Count + " work-removed " + $removed)
+Say ("FINAL: git " + $git + " | gate " + $verdict + " au3check " + $clean + " tests " + $testsOk + " | render " + $render + $(if ($renderOk) { " green" } else { " NOT GREEN" }) + " | live " + $live + $(if ($liveOk) { " green" } else { " NOT GREEN" }) + " | red-draw " + $red + " | red-font " + $redfont + " | build " + $build + " | smoke " + $smoke + " | red-gui " + $redgui + " | red-repaint " + $redrepaint + " | red-frame " + $redframe + " | red-number " + $rednumber + " | red-buttons " + $redbuttons + " | red-paint " + $redpaint + " | restored " + $restored + " | push " + $script:Push + " | stale-app " + $stale.Count + " left " + $left.Count + " work-removed " + $removed)
 exit 0
