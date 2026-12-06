@@ -128,7 +128,7 @@ Func _ProofWindowScale()
             "live: the main window is as high as the units of the app times the scaling of its monitor")
 
     ; A control of it: the title, whose width stands in units as well
-    Local $aRect = ControlGetPos($g_hMainGUI, "", $g_aMainGuiLayout[0][5])
+    Local $aRect = ControlGetPos($g_hMainGUI, "", "[CLASS:Static;INSTANCE:1]")
     Local $iTitle = Int($g_aMainGuiLayout[0][2] * $fTarget + 0.5)
     _TCheck(Abs($aRect[2] - $iTitle) <= 1, _
             "live: the title of the main window is as wide as its units times the scaling of its monitor")

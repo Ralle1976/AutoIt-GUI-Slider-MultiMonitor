@@ -132,6 +132,23 @@ Func _MainGuiButton($iIndex, $sText, $iX, $iY, $iWidth, $iHeight)
     Return $g_aMainGuiLayout[$iIndex][5]
 EndFunc
 
+; Das Fenster eines Controls: AutoIt gibt dem Control eine Nummer, Windows
+; ein Fenster. ControlGetHandle findet es ueber die Nummer.
+Func _ControlWindow($hWnd, $iControl)
+    If $iControl = 0 Then Return 0
+    Local $hControl = ControlGetHandle($hWnd, "", $iControl)
+    Return $hControl
+EndFunc
+
+; Setzt die Lage und die Groesse eines Controls: SetWindowPos stellt beides,
+; ohne den Z-Order zu aendern (SWP_NOZORDER).
+Func _MoveControl($hControl, $iX, $iY, $iWidth, $iHeight)
+    If $hControl = 0 Then Return False
+    DllCall("user32.dll", "bool", "SetWindowPos", "hwnd", $hControl, "hwnd", 0, _
+            "int", $iX, "int", $iY, "int", $iWidth, "int", $iHeight, "uint", 0x0004)
+    Return True
+EndFunc
+
 ; Die Schrift eines Controls: ihre Hoehe in Pixeln, aus den Punkten und der
 ; DPI des Monitors, auf dem das Fenster steht.
 Func _CreateMainGuiFont($iPoints, $iWeight)
@@ -151,7 +168,7 @@ Func _SetMainGuiFont($iIndex)
     If $g_aMainGuiFonts[$iFont][2] = 0 Then Return False
 
     ; WM_SETFONT: die Schrift, mit der das Control zeichnet
-    Local $hControl = ControlGetHandle($g_hMainGUI, "", $iControl)
+    Local $hControl = _ControlWindow($g_hMainGUI, $iControl)
     If $hControl = 0 Then Return False
     Return _SetControlFont($hControl, $g_aMainGuiFonts[$iFont][2])
 EndFunc
@@ -204,12 +221,13 @@ Func _LayoutMainGui($fScale)
     For $i = 0 To UBound($g_aMainGuiLayout) - 1
         Local $iControl = $g_aMainGuiLayout[$i][5]
         If $iControl = 0 Then ContinueLoop
-        GUICtrlSetPos($iControl, _
-                      Int($g_aMainGuiLayout[$i][0] * $fScale + 0.5), _
-                      Int($g_aMainGuiLayout[$i][1] * $fScale + 0.5))
-        GUICtrlSetSize($iControl, _
-                       Int($g_aMainGuiLayout[$i][2] * $fScale + 0.5), _
-                       Int($g_aMainGuiLayout[$i][3] * $fScale + 0.5))
+        Local $hControl = _ControlWindow($g_hMainGUI, $iControl)
+        If $hControl = 0 Then ContinueLoop
+        _MoveControl($hControl, _
+                     Int($g_aMainGuiLayout[$i][0] * $fScale + 0.5), _
+                     Int($g_aMainGuiLayout[$i][1] * $fScale + 0.5), _
+                     Int($g_aMainGuiLayout[$i][2] * $fScale + 0.5), _
+                     Int($g_aMainGuiLayout[$i][3] * $fScale + 0.5))
     Next
 
     ; Das Fenster selbst: Breite und Hoehe stehen in Einheiten, die Position
