@@ -151,3 +151,21 @@ abdeckt.
   neun Rot-Läufe auf `right reason` und `restored 0`. Die Proof-Bilder pusht
   es nur auf einen Branch `fleet/*`. Was die Läufe prüfen, steht in
   [QUALITY_GATE.md](QUALITY_GATE.md).
+
+## A12 - Fenster auf einem Monitor mit anderer Skalierung
+
+- Schritte: Auf einem Schreibtisch mit mindestens zwei verschiedenen
+  Anzeigeskalierungen das Hauptfenster auf einen Monitor mit der anderen
+  Skalierung fahren. Groesse des Fensters, der Titel und die Tasten mit der
+  Windows-Einstellung dieses Monitors vergleichen. Den Konfigurationsdialog
+  dort oeffnen und seine Texte pruefen.
+- Erwartung: Das Hauptfenster ist so gross wie seine Einheiten mal der
+  Anzeigeskalierung des Monitors, auf dem es steht - auf einem Monitor mit
+  200 % also doppelt so gross in Pixeln wie auf einem mit 100 %, und
+  physisch genauso gross. Die Schrift des Titels ist entsprechend groesser
+  und laeuft nicht aus ihrer Zeile. Der Konfigurationsdialog entsteht auf dem
+  Monitor des Sliders und traegt die Schriften dieses Monitors.
+- Automatisierung: `tests\probe_dpi_move.au3` (misst das Verhalten von
+  Windows und AutoIt), der `live`-Proof in `tests\proof_windows.au3` (misst
+  das Hauptfenster auf einem Monitor mit anderer Skalierung), das
+  Referenzmodell `window_scale` in `tests\tools\display_env_model.py`.

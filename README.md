@@ -14,6 +14,7 @@ Ein professionelles AutoIt-Tool für intelligente GUI-Navigation zwischen mehrer
 - **Perfekte Navigation**: Direkte Pfade mit Ease-In-Out Animation
 - **Hot-Plug**: Monitor an- oder abgesteckt, umsortiert oder in der Auflösung geändert – das Layout wird erkannt und der aktive Monitor neu zugeordnet
 - **DPI-fest**: Per-Monitor-DPI-Awareness, damit Slide-Ziel und sichtbarer Rand auch bei gemischter Skalierung treffen; der Visualizer wächst mit der Anzeigeskalierung, ohne dass ein Text aus seiner Zeile läuft
+- **Fenster wie der Monitor, auf dem sie stehen**: Hauptfenster und Konfigurationsdialog wachsen mit der Anzeigeskalierung des Monitors, auf dem sie gerade liegen - auf einem Monitor mit 200 % sind sie doppelt so gross wie auf einem mit 100 %, physisch aber genauso gross
 - **Parken bleibt Parken**: Ein ausgefahrenes Fenster bleibt liegen, bis es wieder eingefahren wird – und kehrt dann an die Position vor dem Ausfahren zurück
 - **Umfangreiches Logging**: Debug-Informationen für Troubleshooting
 
@@ -198,11 +199,19 @@ eine Welt-Transformation hält das Zeichnen in den Einheiten des Layouts: Bei
 wie bei 100 %. In Punkt angelegt hätte GDI+ sie über das DPI des Prozesses
 verdoppelt - der Titel lief oben über, die Legende unten weg.
 
-Eine zweite Grenze betrifft die Fenster der App, nicht den Visualizer:
-Hauptfenster und Konfigurationsdialog wachsen mit der System-Skalierung, weil
-`_GetGuiScale()` die DPI einmal für den Prozess liest. Auf einem Monitor, dessen
-Skalierung von der System-Skalierung abweicht, behalten sie deshalb die Größe
-der System-Skalierung. Nicht behoben.
+Die Fenster der App richten sich nach dem Monitor, auf dem sie stehen.
+Hauptfenster und Konfigurationsdialog tragen ihre Maße in Einheiten von
+100 % Anzeigeskalierung und wachsen mit der DPI des Monitors, auf dem sie
+liegen (`_GetMonitorScale`). Ihre Schriften entstehen mit derselben DPI -
+AutoIt rechnet eine Schrift in Punkt sonst mit dem Bildschirm des Prozesses
+um, nicht mit dem Monitor des Fensters; auf dem Gate-Rechner gemessen blieb
+eine Schrift in Punkt auf allen drei Monitoren gleich groß (193×24 Pixel),
+auch auf dem mit der doppelten DPI.
+
+Ein system-aware Prozess wird als Ganzes mit der System-Skalierung skaliert.
+Dort behalten die Fenster die System-Skalierung, sonst passen ihre Texte
+nicht mehr in ihre Controls. Die Fenster eines Hosts, der die UDF einbindet,
+richtet die UDF nicht - sie sind sein Fenster.
 
 ### Monitor-Änderungen zur Laufzeit
 
@@ -295,8 +304,7 @@ AutoIt-GUI-Slider-MultiMonitor/
 │   ├── main.au3                        # Haupteinstiegspunkt der Anwendung
 │   ├── includes/
 │   │   ├── Constants.au3               # System-Konstanten
-│   │   ├── GlobalVars.au3              # Globale Variablen
-│   │   └── Settings.au3                # Einstellungsverwaltung (INI)
+│   │   └── GlobalVars.au3              # Globale Variablen
 │   ├── modules/
 │   │   ├── AutoSlideMode.au3           # Auto-Slide (Maus-Erkennung, Delays)
 │   │   ├── DpiAwareness.au3            # Per-Monitor-DPI-Awareness
@@ -309,6 +317,7 @@ AutoIt-GUI-Slider-MultiMonitor/
 │   │   ├── SlideGeometry.au3           # Parkziel, Einfahr-Position, verloren-Regel (reine Koordinaten)
 │   │   ├── SliderLogic.au3             # Kern-Sliding-Logik und Animation
 │   │   ├── SliderSystem.au3            # Die _SliderSystem_*-API (einzige Implementierung)
+│   │   ├── WindowFont.au3              # Die Schriften der Fenster, mit der DPI ihres Monitors
 │   │   ├── Visualization.au3           # Visualizer-Steuerung (Init/Update/Close)
 │   │   ├── VisualizationLayout.au3     # Visualizer-Geometrie, DPI, Hit-Test
 │   │   ├── VisualizationDraw.au3       # GDI+-Zeichenroutinen
@@ -329,6 +338,7 @@ AutoIt-GUI-Slider-MultiMonitor/
 │   └── weitere Dokumentationen...
 └── tests/
     ├── assert.au3                      # Test-Harness der AutoIt-Testskripte
+    ├── probe_dpi_move.au3              # Misst, was ein Fenster auf einem Monitor mit anderer Skalierung tut
     ├── capture_proof.au3               # Visueller Proof: zehn Desk-Layouts, drei davon bei 200 % (render), oder der echte Desk (live)
     ├── proof_text.au3                  # Misst die Texte des Visualizers gegen ihre Zeilen
     ├── proof_pixels.au3                # Liest den Backbuffer des Visualizers Pixel für Pixel

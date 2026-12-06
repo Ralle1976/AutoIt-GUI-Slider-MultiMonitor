@@ -1,4 +1,4 @@
-# GUI-Slider-MultiMonitor - Finaler Projektstatus
+﻿# GUI-Slider-MultiMonitor - Finaler Projektstatus
 
 > **Historischer Stand vom 1. Juni 2025 (Version 2.0 Final).** Die Modulliste,
 > die Zahlen und die Einschätzung am Ende beschreiben das Projekt von damals.
@@ -16,7 +16,9 @@ Das GUI-Slider-MultiMonitor Projekt ist ein AutoIt-basiertes Tool zur intelligen
 ### 🖥️ Multi-Monitor Support
 - **Automatische Monitor-Erkennung**: Erkennt alle angeschlossenen Monitore
 - **Physisches Monitor-Mapping**: Berücksichtigt physische Anordnung der Monitore
-- **DPI-Skalierungs-Unterstützung**: Erkennt und berücksichtigt Windows-Skalierung
+- **DPI-Skalierungs-Unterstützung**: Erkennt und berücksichtigt Windows-Skalierung;
+  die Fenster der App wachsen mit der Anzeigeskalierung des Monitors, auf dem sie
+  stehen - samt ihrer Schriften
 - **Hot-Plug Support**: Grundlegende Unterstützung für Monitor-Änderungen
 
 ### 🎛️ Slider-Modi

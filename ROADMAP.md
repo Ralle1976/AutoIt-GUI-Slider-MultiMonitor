@@ -12,14 +12,36 @@
 ## Near-Term Priorities
 
 - Public-main consolidation: the gate as a job is green on the consolidated stand (`scripts/gate_job.ps1`: complete gate, proof rendered and live, smoke of both builds, nine red runs); manual acceptance tests A1 to A11 and the sign-off of the behaviour changes in `docs/SPEC_WALL.md` are open
-- Window scaling of the app's own windows: the main window and the configuration dialog grow through `_ScaleGui()`, which reads the display scaling once per process - on a monitor whose scaling differs from the system scaling they keep the size of the system scaling (read from the code, not measured on such a desk)
 - The smoke of the compiled app does not measure the texts of the app's windows; only the live proof does, in its own process
 - Split the four files over the 500-line budget: `GUIControl.au3`, `MonitorDetection.au3`, `AutoSlideMode.au3`, `examples/simple-example-onevent.au3`
-- Resolve the second configuration system: `src/includes/Settings.au3` is not included anywhere and reads other sections than `ConfigManager.au3` and the example INI
 - Remove the dead code `_CorrectMonitorPositions()` in `MonitorDetection.au3`
 
 ## Done
 
+- Windows follow the monitor they stand on: the main window and the
+  configuration dialog grow with the display scaling of that monitor (its
+  DPI), and their fonts are created with it - AutoIt computes a font in
+  points from the screen of the process, so the text stayed 193x24 pixel on
+  every monitor of the gate machine (100 %, 150 %, 200 %) and the palette
+  was half as big as it should be on the scaled ones. The live proof
+  measures the main window on a monitor with another scaling: its size, the
+  size of its title and the fit of its texts
+- The second configuration system is gone: `src/includes/Settings.au3` was
+  included by nobody and promised INI sections (`AutoSlide/...`,
+  `Visualizer/Enabled`) that nothing read. `ConfigManager.au3` and the
+  example INI are the contract
+- Windows follow the monitor they stand on: the main window and the
+  configuration dialog grow with the display scaling of that monitor (its
+  DPI), and their fonts are created with it - AutoIt computes a font in
+  points from the screen of the process, so the text stayed 193x24 pixel on
+  every monitor of the gate machine (100 %, 150 %, 200 %) and the palette
+  was half as big as it should be on the scaled ones. The live proof
+  measures the main window on a monitor with another scaling: its size, the
+  size of its title and the fit of its texts
+- The second configuration system is gone: `src/includes/Settings.au3` was
+  included by nobody and promised INI sections (`AutoSlide/...`,
+  `Visualizer/Enabled`) that nothing read. `ConfigManager.au3` and the
+  example INI are the contract
 - Park lifecycle: park and slide-in targets moved to pure coordinate math in
   `SlideGeometry.au3`, the lost-window rule is park-aware, minimized windows
   are skipped by the recovery, the slide-in returns to the position before

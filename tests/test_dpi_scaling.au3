@@ -106,4 +106,18 @@ _TCheck(Int(100 * _GetGuiScale() + 0.5) = Int(100 * $iLogPixels / $DPI_DEFAULT +
         "the GUI scale is the display scaling of the screen (" & $iLogPixels & " dpi)")
 _TCheck(_ScaleGui(100) = Int(100 * _GetGuiScale() + 0.5) And _ScaleGui(0) = 0, _
         "the GUI sizes grow with the scale, and zero stays zero")
+
+; Der Faktor, mit dem die Fenster der App auf einem Monitor wachsen: in
+; einem per-monitor-aware Prozess die DPI des Monitors, sonst die des
+; Bildschirms - ein system-aware Prozess wird als Ganzes skaliert.
+Local $fMonitor = _GetMonitorScale(1)
+If $iMode = $DPI_AWARENESS_PER_MONITOR Or $iMode = $DPI_AWARENESS_PER_MONITOR_V2 Then
+    If _GetMonitorDpi(1) > 0 Then
+        _TCheck(Abs($fMonitor - _GetMonitorDpi(1) / $DPI_DEFAULT) <= 0.01, _
+                "the windows of the app grow with the DPI of their monitor")
+    EndIf
+Else
+    _TCheck($fMonitor = _GetGuiScale(), _
+            "without per-monitor awareness the windows keep the scaling of the screen")
+EndIf
 _TFinish()

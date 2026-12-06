@@ -174,6 +174,36 @@ vorhandenen Code:
   ihr, nicht die Geometrie. Beide Fehler lebten nur im
   Konsolidierungszweig - `main` hat kein DPI-Modul.
 
+**E9 - Die Fenster der App wuchsen mit dem Bildschirm, nicht mit ihrem Monitor**
+
+- Befund: `_ScaleGui()` liest die Anzeigeskalierung des Bildschirms - einmal
+  fuer den Prozess, geholt aus dem DC des Desktops. Die Fenster der App
+  (Hauptfenster, Konfigurationsdialog) tragen ihre Masse in Einheiten von
+  100 % Anzeigeskalierung und wurden mit diesem Faktor angelegt.
+- Folge: Auf einem Schreibtisch mit gemischter Skalierung - genau dem Fall,
+  fuer den dieses Werkzeug gebaut ist - behielten die Fenster die Groesse der
+  System-Skalierung. Auf einem Monitor mit 200 % war die Palette halb so
+  gross wie sie sein musste. Die README nannte das als bekannte Grenze.
+- Nachweis (gemessen, Drei-Monitor-Setup mit 100 %, 150 % und 200 %): Die
+  DPI des Fensters folgt dem Monitor (`GetDpiForWindow`: 96, 144, 192), aber
+  Fenster, Controls und Schrift nicht: eine Schrift in Punkt blieb auf allen
+  drei Monitoren 193x24 Pixel gross, weil AutoIt sie aus dem Bildschirm des
+  Prozesses rechnet. `tests/probe_dpi_move.au3` misst das nach.
+- Behebung: Der Faktor eines Monitors kommt aus seiner DPI
+  (`_GetMonitorScale`), in einem per-monitor-aware Prozess; das Hauptfenster
+  merkt sich die Lage seiner Controls in Einheiten und legt sie fuer den
+  Faktor des Monitors neu an - vor der Fahrt, weil das Parkziel an der
+  Groesse des Fensters haengt. Die Schriften entstehen mit der DPI des
+  Fensters (`CreateFontW`), der Konfigurationsdialog auf dem Monitor des
+  Sliders.
+- Haertung: Referenzmodell (`window_scale`, `font_pixels`) mit 44 Checks,
+  `tests/test_dpi_scaling.au3` und der `live`-Proof, der das Hauptfenster auf
+  einem Monitor mit anderer Skalierung misst.
+- Grenzen (bewusst): In einem system-aware Prozess skaliert Windows den
+  ganzen Prozess - dort behalten die Fenster die System-Skalierung. Die
+  Fenster eines Hosts, der die UDF einbindet, richtet die UDF nicht. Ein
+  geparktes Fenster behaelt seine Groesse, bis es wieder einfaehrt.
+
 ### 4.2 Zweitmeinung zur Umsetzung
 
 | Einwand | Entscheidung |
@@ -297,7 +327,7 @@ aufgeführt, statt sie mitzunehmen.
       `48af386`: 28/28 Dateien clean, 0 Fundstellen)
 - [x] `tests/test_dpi_scaling.au3` - gegen die Quellen vor E8 rot
       (`6878108`: 4 von 9 Checks), auf `48af386` grün (12 von 12)
-- [ ] Abnahmetests A1 bis A10 in [ACCEPTANCE_TESTS.md](ACCEPTANCE_TESTS.md)
+- [ ] Abnahmetests A1 bis A12 in [ACCEPTANCE_TESTS.md](ACCEPTANCE_TESTS.md)
       manuell bestanden
 - [ ] Verhaltenswechsel (4.4) und Altlasten (4.3) vom Produktleiter akzeptiert
 
@@ -309,7 +339,5 @@ aufgeführt, statt sie mitzunehmen.
   6. Dezember 2026:** `_BuildVisualLayout()` (VisualizationLayout.au3) zeichnet
   die Monitore so, wie Windows sie anordnet; geprüft von
   `tests/test_visual_layout.au3` und vom Proof (`render-gap`, `render-stacked`)
-- Auflösung des doppelten Konfigurationssystems (A4) und Abgleich der
-  Beispiel-INI
 - Entfernen des toten Codes (A3)
 - Einheitliches Navigationsmodell für alle vier Richtungen (A5)

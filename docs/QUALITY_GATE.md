@@ -145,6 +145,11 @@ er zeigen soll (`tests/proof_pixels.au3`). Die Bilder gehen nach
   keinen Frame; die Maus über einem Monitor zeichnet; 20 weitere zeichnen
   wieder nicht.
 
+  Das Hauptfenster wird zusaetzlich auf einem Monitor mit **anderer
+  Anzeigeskalierung** gemessen: seine Breite und Hoehe, die Breite seines
+  Titels und der Platz seiner Texte. Auf einem Rechner mit nur einer
+  Skalierung sagt der Lauf `[SKIP]`, weil dort nichts zu beweisen ist.
+
 Beide Läufe messen die Texte mit den Schriften des Visualizers gegen ihre
 Zeilen (`tests/proof_text.au3`). Eine Prüfung, die nicht stimmt, endet den
 Lauf mit Exit-Code 1 und einer `[FAIL]`-Zeile. Messwerte - die Größe des
@@ -191,12 +196,12 @@ dass jeweils die zuständige Prüfung rot wird - mit ihrem eigenen Grund in der
 | --- | --- | --- | --- | --- |
 | 1 | `red-draw` | `VisualizationDraw.au3`: `_DrawMonitors()` auskommentiert | Proof `render` | `monitor N …`, `the marker of the window …` oder `the frame of the window …` |
 | 2 | `red-font` | `VisualizationDraw.au3`: jede Schrift doppelt so groß (`$iPoints * 8 / 3`) | Proof `live` | `live: the title …`, `the subtitle …`, `the hint line …` oder `the legend of monitor N … fits its …` |
-| 3 | `red-gui` | `DpiAwareness.au3`: `$g_fGuiScale = _GetGuiScale() * 0.5` - die Fenster der App halb so groß, ihre Schriften unverändert | Proof `live` | `live: the texts of the config dialog` oder `main window fit their controls` |
+| 3 | `red-gui` | `DpiAwareness.au3`: der Faktor eines Monitors halbiert (`$iDpi / $DPI_DEFAULT / 2`) - die Fenster der App halb so groß, ihre Schriften unverändert | Proof `live` | `live: the texts of the config dialog` oder `main window fit their controls` |
 | 4 | `red-repaint` | `Visualization.au3`: der Handler zeichnet die Kopie des letzten Frames nicht in den Gerätekontext der Anfrage | Proof `live` | `live: asked to draw itself again, the visualizer draws the map into the request` |
 | 5 | `red-paint` | `VisualizationDraw.au3`: der Frame wird nicht mehr in das Fenster kopiert; `Visualization.au3`: der `WM_ERASEBKGND`-Handler wird nicht mehr angemeldet | Build x64, Smoke | `exe-visualizer: the image shows the monitor map` |
 | 6 | `red-frame` | `Visualization.au3`: der Handler zeichnet den Backbuffer statt der Kopie des letzten Frames | Proof `live` | `live: asked to draw itself again in the middle of a frame` |
 | 7 | `red-number` | `MonitorDetection.au3`: der Name "Monitor N" um eins verschoben | Proof `live` | `live: the main window numbers the monitor as the map does` |
-| 8 | `red-buttons` | `MainWindow.au3`: der erste Button 380 statt 80 Einheiten breit - drei Buttons liegen außerhalb des Fensters | Build x64, Smoke | `exe-main: the image shows the buttons of the main window` |
+| 8 | `red-buttons` | `MainWindow.au3`: die Center-Taste auf 390 statt 190 Einheiten Höhe - sie liegt außerhalb des Fensters | Build x64, Smoke | `exe-main: the image shows the buttons of the main window` |
 | 9 | `red-rest` | `Visualization.au3`: der Vergleich mit dem Schlüssel des letzten Frames auskommentiert - jeder Update zeichnet | Proof `live`, Build x64, Smoke mit der Grenze 1 % | live: `live: at rest, N updates draw no frame`; Smoke: `the app at rest costs at most 1 % of one core` |
 
 Nach jedem Rot-Lauf setzt das Gate die Datei zurück. Der Smoke von Lauf 9

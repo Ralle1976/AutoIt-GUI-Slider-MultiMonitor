@@ -182,7 +182,7 @@ foreach ($b in @(@{ Arch = "x64"; Flag = "/x64" }, @{ Arch = "x86"; Flag = "/x86
 # The smoke does not measure them: measured across processes in a gate, they
 # proved nothing (control_text.au3).
 $redgui = "skipped"
-if (Set-Mutation "src\modules\DpiAwareness.au3" '$g_fGuiScale = _GetGuiScale()' '$g_fGuiScale = _GetGuiScale() * 0.5') {
+if (Set-Mutation "src\modules\DpiAwareness.au3" '        If $iDpi > 0 Then Return $iDpi / $DPI_DEFAULT' '        If $iDpi > 0 Then Return $iDpi / $DPI_DEFAULT / 2') {
     $guiLive = Red-Run "red-gui-live" $proofScript "live" 150 "^\[FAIL\] live: the texts of the (config dialog|main window) fit their controls"
     Undo-Mutation "src\modules\DpiAwareness.au3"
     $redgui = "live " + $guiLive
@@ -246,7 +246,7 @@ Say ("RED-NUMBER: " + $rednumber + " (the main window numbers the monitors one o
 # still do; the smoke reads the image of the compiled app for its five
 # buttons and has to say so
 $redbuttons = "skipped"
-if (Set-Mutation "src\modules\MainWindow.au3" '_ScaleGui(80), _ScaleGui(60), _ScaleGui(40))' '_ScaleGui(380), _ScaleGui(60), _ScaleGui(40))') {
+if (Set-Mutation "src\modules\MainWindow.au3" '_MainGuiButton(6, "Center", ($g_iGUIWidth - 100) / 2, 190, 100, 30)' '_MainGuiButton(6, "Center", ($g_iGUIWidth - 100) / 2, 390, 100, 30)') {
     $exe = Join-Path $redDir "buttons\GUI-Slider.exe"
     if ((Build-Exe "build-red-buttons" $exe "/x64") -eq "ok") {
         $redbuttons = Red-Run "red-buttons-smoke" $smokeScript ('"' + $exe + '"') 240 "^\[FAIL\] exe-main: the image shows the buttons of the main window"
