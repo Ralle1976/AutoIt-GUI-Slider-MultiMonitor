@@ -36,9 +36,9 @@ NATIVE_PREFIXES = (
     "Adlib", "OnAutoIt", "Mouse", "Timer", "Shell", "Tool",
 )
 NATIVE_FUNCTIONS = frozenset({
-    "Abs", "BitAND", "BitOR", "BitShift", "Call", "ConsoleWrite", "Int",
-    "IsArray", "IsDeclared", "IsHWnd", "MsgBox", "Opt", "Ptr", "Round",
-    "SetError", "Sleep", "Sqrt", "UBound",
+    "Abs", "BitAND", "BitOR", "BitShift", "Call", "ConsoleWrite", "Hex", "Int",
+    "IsArray", "IsDeclared", "IsHWnd", "MsgBox", "Opt", "ProcessList", "Ptr",
+    "Round", "SetError", "Sleep", "Sqrt", "UBound",
 })
 
 
