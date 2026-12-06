@@ -28,11 +28,11 @@ Func _WindowDpi($hWnd)
     Return $aDpi[0]
 EndFunc
 
-ConsoleWrite("=== Probe: a window on monitors with different scaling ===" & @CRLF)
+ConsoleWrite("PROBE: === Probe: a window on monitors with different scaling ===" & @CRLF)
 
 Local $iMode = _InitDpiAwareness()
 Local $aMonitors = _GetMonitors()
-ConsoleWrite("awareness=" & _GetDpiAwarenessName($iMode) & " monitors=" & $aMonitors[0][0] & _
+ConsoleWrite("PROBE: awareness=" & _GetDpiAwarenessName($iMode) & " monitors=" & $aMonitors[0][0] & _
              " screen scale=" & _GetGuiScale() & @CRLF)
 
 ; The window of the probe: 400 x 300 pixel, a label in a 16 point font
@@ -53,12 +53,12 @@ For $i = 1 To $aMonitors[0][0]
     Sleep(800)
 
     Local $aPos = WinGetPos($hGUI)
-    Local $aRect = ControlGetPos($lbl)
+    Local $aRect = ControlGetPos($hGUI, $lbl)
     Local $iTextWidth = 0
     Local $iTextHeight = 0
     Local $bMeasured = _ControlTextSize($lbl, "Multi-Monitor Slider", $iTextWidth, $iTextHeight)
 
-    ConsoleWrite("monitor " & $i & ": " & $iWidth & "x" & $iHeight & _
+    ConsoleWrite("PROBE: monitor " & $i & ": " & $iWidth & "x" & $iHeight & _
                  " at " & $iLeft & "," & $iTop & _
                  " monitordpi=" & _GetMonitorDpi($i) & _
                  " windowdpi=" & _WindowDpi($hGUI) & _
@@ -81,7 +81,7 @@ For $i = 1 To $aMonitors[0][0]
         EndIf
     EndIf
 Next
-ConsoleWrite("monitor with the smallest scaling: " & $iSmallest & " at " & $fSmallest & " dpi" & @CRLF)
+ConsoleWrite("PROBE: monitor with the smallest scaling: " & $iSmallest & " at " & $fSmallest & " dpi" & @CRLF)
 
 GUIDelete($hGUI)
-ConsoleWrite("=== Probe done ===" & @CRLF)
+ConsoleWrite("PROBE: === Probe done ===" & @CRLF)
