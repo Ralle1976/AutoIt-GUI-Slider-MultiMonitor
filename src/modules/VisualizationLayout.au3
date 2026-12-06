@@ -17,6 +17,11 @@ Global $g_hVisualizerGUI = 0
 Global $g_hGraphics = 0
 Global $g_hBitmap = 0
 Global $g_hBackBuffer = 0
+; Das letzte fertige Bild: Es entsteht am Ende jedes Frames als Kopie des
+; Backbuffers. Ein Neuzeichnen zeigt dieses und nie den Backbuffer - der
+; steht erst zur Hälfte, solange ein Frame gezeichnet wird
+Global $g_hPresentBitmap = 0
+Global $g_hPresentGraphics = 0
 ; Die zwei Transformationen des Backbuffers: Die streckende zeichnet die
 ; Formen in Einheiten des Layouts, die Identität zeichnet Texte in Pixeln
 Global $g_hVisScaleMatrix = 0

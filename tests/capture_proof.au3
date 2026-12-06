@@ -14,7 +14,8 @@
                             and the windows of the app - the configuration
                             dialog and the main window - measured while they
                             belong to this script (proof_windows.au3) - and
-                            the visualizer asked to draw itself again
+                            the visualizer asked to draw itself again, after
+                            a frame and in the middle of one
                             (proof_repaint.au3)
 
  The images go to tests/output/proof/. Nothing but the windows of this
@@ -264,7 +265,8 @@ Func _ProofLiveMode()
     Next
     _ProofFrameInfo("live")
     _ProofCheckTexts("live")
-    _ProofRepaint()
+    _ProofRepaint("after a frame", False)
+    _ProofRepaint("in the middle of a frame", True)
 
     ; Parked at every edge, and back in after each
     Local $aSides[4] = [$POS_LEFT, $POS_RIGHT, $POS_TOP, $POS_BOTTOM]

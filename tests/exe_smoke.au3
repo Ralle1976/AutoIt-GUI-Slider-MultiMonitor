@@ -12,12 +12,16 @@
  smoke prints [SKIP].
 
  The visualizer has to show the monitor map after the smoke asked it to draw
- itself again, in its image and on the screen. The image is taken after the
- request: it does not tell whether the window answered the request itself or
- the main loop of the app had drawn again by then - the live proof asks the
- handler of the window in its own process (proof_repaint.au3). And a slide
- has to end where it should: the window is at rest when it stopped moving
- for half a second, not when two samples happened to agree.
+ itself again, in its image and on the screen - and the image has to be a
+ whole frame, with its info button. The image is taken after the request: it
+ does not tell whether the window answered the request itself or the main
+ loop of the app had drawn again by then - the live proof asks the handler
+ of the window in its own process (proof_repaint.au3). And a slide has to
+ end where it should: the window is at rest when it stopped moving for half
+ a second, not when two samples happened to agree.
+
+ Before anything moves the smoke prints what the app costs at rest: its
+ processor time over two seconds, a line of information without a check.
 
  Both clicks on the right button go the same way (smoke_click.au3).
 
@@ -268,6 +272,7 @@ Else
         ConsoleWrite("[info] main window " & _SmokeAt(WinGetPos($hMain)) & " pixel, visualizer " & _
                      _SmokeAt(WinGetPos($hVisualizer)) & @CRLF)
         Sleep(500)     ; the frame the app draws first
+        _SmokeIdleInfo($iPid, 2000)
 
         ; The visualizer gets its map by being drawn into. It must not be
         ; left without it when Windows asks it to draw itself again - as it
@@ -275,6 +280,7 @@ Else
         _TCheck(_SmokeRepaint($hVisualizer), "the visualizer window took the request to draw itself again")
         _SmokeCapture($hVisualizer, "exe-visualizer")
         _SmokeCheckMap("exe-visualizer")
+        _SmokeCheckFrame("exe-visualizer")
         _SmokeOnScreen($hVisualizer, "exe-visualizer")
 
         _SmokeCapture($hMain, "exe-main")
@@ -288,6 +294,7 @@ Else
             _TCheck(_SmokeRepaint($hVisualizer), "the visualizer window took the second request to draw itself again")
             _SmokeCapture($hVisualizer, "exe-after-right")
             _SmokeCheckMap("exe-after-right")
+            _SmokeCheckFrame("exe-after-right")
             _SmokeOnScreen($hVisualizer, "exe-after-right")
 
             If _SmokeClickRight($hMain, $iPid, "the second click") Then

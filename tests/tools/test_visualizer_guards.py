@@ -181,10 +181,34 @@ class VisualizerGuardTests(unittest.TestCase):
         self.assertIn('GUIRegisterMsg($WM_ERASEBKGND, "_OnVisualizerEraseBkgnd")', control)
         erase = body(control, "_OnVisualizerEraseBkgnd")
         self.assertTrue(erase, "the window needs the handler for WM_ERASEBKGND")
-        self.assertIn("_GDIPlus_GraphicsDrawImage($hGraphic, $g_hBitmap, 0, 0)", erase,
-                      "the handler draws the back buffer into the device context of the message")
+        self.assertIn("_GDIPlus_GraphicsDrawImage($hGraphic, $g_hPresentBitmap, 0, 0)", erase,
+                      "the handler draws the last complete frame into the device context of the message")
         self.assertTrue(erase.rstrip().endswith("Return 1\nEndFunc"),
                         "the handler reports that it erased the background")
+
+    def test_repaint_shows_a_complete_frame(self):
+        # An image of the compiled app in a gate showed a frame half drawn:
+        # title and monitors, no marker, no legend, no info button. A request
+        # to draw had reached the handler while a frame was being drawn, and
+        # the handler drew the back buffer. The frame now ends by copying the
+        # back buffer into a second image, and only that one is shown.
+        control = read_source(VISUALIZER)
+        init = body(control, "_InitVisualization")
+        self.assertIn("$g_hPresentBitmap = _GDIPlus_BitmapCreateFromGraphics($iWindowWidth, $iWindowHeight, $g_hGraphics)",
+                      init, "the shown image has the size of the image of the window")
+        erase = body(control, "_OnVisualizerEraseBkgnd")
+        self.assertIn("_GDIPlus_GraphicsDrawImage($hGraphic, $g_hPresentBitmap, 0, 0)", erase,
+                      "the handler shows the last complete frame")
+        draw = body(read_source(DRAW), "_DrawVisualization")
+        self.assertIn("_GDIPlus_GraphicsDrawImage($g_hPresentGraphics, $g_hBitmap, 0, 0)", draw,
+                      "the frame ends by copying the back buffer into the shown image")
+        self.assertLess(draw.index("_GDIPlus_GraphicsDrawImage($g_hPresentGraphics, $g_hBitmap, 0, 0)"),
+                        draw.index("_GDIPlus_GraphicsDrawImage($g_hGraphics, $g_hPresentBitmap, 0, 0)"),
+                        "the shown image is complete before the window gets it")
+        self.assertNotIn("_GDIPlus_GraphicsDrawImage($g_hGraphics, $g_hBitmap, 0, 0)", control + draw,
+                         "the window never gets the back buffer straight")
+        self.assertIn("$g_hPresentBitmap = 0", body(control, "_CloseVisualization"),
+                      "the shown image is released with the rest")
 
     def test_number_yields_to_the_marker(self):
         # The number sat in the middle of the monitor, under the translucent

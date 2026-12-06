@@ -1,8 +1,8 @@
 # The complete gate of the GUI Slider, for a Windows machine with AutoIt.
 # It clones the branch, runs the offline check suite, the proof rendered and
-# live, five red runs (a change that has to turn the proof or the smoke
-# red), the builds of both architectures with the smoke of each - and pushes
-# the proof images to the job branch when they are strictly green.
+# live, six red runs (a change that has to turn the proof or the smoke red),
+# the builds of both architectures with the smoke of each - and pushes the
+# proof images to the job branch when they are strictly green.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\gate_job.ps1 -Branch fleet/job-<id>
 #
@@ -36,7 +36,7 @@ $script:TimedOut = $false
 $script:Push = ""
 $script:Apps = @()
 
-Say "JOB: gate, proof, five red runs, builds, exe smoke"
+Say "JOB: gate, proof, six red runs, builds, exe smoke"
 $stale = @(Get-CimInstance Win32_Process -Filter "Name='GUI-Slider.exe'" | Where-Object { $_.ExecutablePath -like "*\gui-slider-gate-*\*" })
 Say ("STALE-GATE-APP: " + $stale.Count)
 foreach ($proc in $stale) { Stop-Tree $proc.ProcessId }
@@ -175,7 +175,7 @@ Say ("RED-GUI: " + $redgui + " (windows at half their size, live)")
 # itself again - the live proof asks the handler of the window in its own
 # process, where nothing depends on timing, and has to say so
 $redrepaint = "skipped"
-$erase = '    _GDIPlus_GraphicsDrawImage($hGraphic, $g_hBitmap, 0, 0)'
+$erase = '    _GDIPlus_GraphicsDrawImage($hGraphic, $g_hPresentBitmap, 0, 0)'
 if (Set-Mutation "src\modules\Visualization.au3" $erase ('    ; ' + $erase.Trim())) {
     $redrepaint = Red-Run "red-repaint-live" $proofScript "live" 150 "^\[FAIL\] live: asked to draw itself again, the visualizer draws the map into the request"
     Undo-Mutation "src\modules\Visualization.au3"
@@ -186,7 +186,7 @@ Say ("RED-REPAINT: " + $redrepaint + " (the handler draws nothing, live)")
 # main loop nor on a request - the image of the compiled app has to stay
 # without the map, whatever PrintWindow makes of the window
 $redpaint = "skipped"
-$copy = '    _GDIPlus_GraphicsDrawImage($g_hGraphics, $g_hBitmap, 0, 0)'
+$copy = '    _GDIPlus_GraphicsDrawImage($g_hGraphics, $g_hPresentBitmap, 0, 0)'
 $hook = '    GUIRegisterMsg($WM_ERASEBKGND, "_OnVisualizerEraseBkgnd")'
 $copied = Set-Mutation $draw $copy ('    ; ' + $copy.Trim())
 $hooked = Set-Mutation "src\modules\Visualization.au3" $hook ('    ; ' + $hook.Trim())
@@ -199,6 +199,17 @@ if ($copied -and $hooked) {
 Undo-Mutation $draw
 Undo-Mutation "src\modules\Visualization.au3"
 Say ("RED-PAINT: " + $redpaint + " (the visualizer paints nothing, smoke)")
+
+# Red run 6: the handler draws the back buffer again, as it did when an image
+# of the compiled app showed a frame half drawn. Asked in the middle of a
+# frame, the live proof has to say so
+$redframe = "skipped"
+$drawn = '    _GDIPlus_GraphicsDrawImage($hGraphic, $g_hPresentBitmap, 0, 0)'
+if (Set-Mutation "src\modules\Visualization.au3" $drawn '    _GDIPlus_GraphicsDrawImage($hGraphic, $g_hBitmap, 0, 0)') {
+    $redframe = Red-Run "red-frame-live" $proofScript "live" 150 "^\[FAIL\] live: asked to draw itself again in the middle of a frame"
+    Undo-Mutation "src\modules\Visualization.au3"
+} else { $script:Keep = $true }
+Say ("RED-FRAME: " + $redframe + " (the handler draws the back buffer, live)")
 
 $restored = @(git -C $repo status --short).Count
 Say ("RESTORED: " + $restored)
@@ -215,5 +226,5 @@ if ($script:Keep) {
     if (Test-Path $work) { $removed = $false }
 }
 if ($script:Push -eq "") { $script:Push = "none" }
-Say ("FINAL: git " + $git + " | gate " + $verdict + " au3check " + $clean + " tests " + $testsOk + " | render " + $render + $(if ($renderOk) { " green" } else { " NOT GREEN" }) + " | live " + $live + $(if ($liveOk) { " green" } else { " NOT GREEN" }) + " | red-draw " + $red + " | red-font " + $redfont + " | build " + $build + " | smoke " + $smoke + " | red-gui " + $redgui + " | red-repaint " + $redrepaint + " | red-paint " + $redpaint + " | restored " + $restored + " | push " + $script:Push + " | stale-app " + $stale.Count + " left " + $left.Count + " work-removed " + $removed)
+Say ("FINAL: git " + $git + " | gate " + $verdict + " au3check " + $clean + " tests " + $testsOk + " | render " + $render + $(if ($renderOk) { " green" } else { " NOT GREEN" }) + " | live " + $live + $(if ($liveOk) { " green" } else { " NOT GREEN" }) + " | red-draw " + $red + " | red-font " + $redfont + " | build " + $build + " | smoke " + $smoke + " | red-gui " + $redgui + " | red-repaint " + $redrepaint + " | red-frame " + $redframe + " | red-paint " + $redpaint + " | restored " + $restored + " | push " + $script:Push + " | stale-app " + $stale.Count + " left " + $left.Count + " work-removed " + $removed)
 exit 0

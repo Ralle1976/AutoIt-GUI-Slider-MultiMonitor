@@ -85,6 +85,7 @@ EndFunc
 Func _DrawVisualization()
     If Not IsHWnd($g_hVisualizerGUI) Then Return
     If $g_hBackBuffer = 0 Or $g_hGraphics = 0 Or $g_hBitmap = 0 Then Return
+    If $g_hPresentBitmap = 0 Or $g_hPresentGraphics = 0 Then Return
 
     ; Clear background mit Windows 11 Farbe
     _GDIPlus_GraphicsClear($g_hBackBuffer, $COLOR_WIN11_BG)
@@ -95,8 +96,11 @@ Func _DrawVisualization()
     _DrawMonitorLegend()
     _DrawInfoButton()
 
-    ; Buffer auf Bildschirm kopieren
-    _GDIPlus_GraphicsDrawImage($g_hGraphics, $g_hBitmap, 0, 0)
+    ; Erst wird der fertige Frame das gezeigte Bild, dann kommt dieses auf den
+    ; Bildschirm: Was auf ein Neuzeichnen wartet (_OnVisualizerEraseBkgnd in
+    ; Visualization.au3), zeigt immer ein ganzes Bild
+    _GDIPlus_GraphicsDrawImage($g_hPresentGraphics, $g_hBitmap, 0, 0)
+    _GDIPlus_GraphicsDrawImage($g_hGraphics, $g_hPresentBitmap, 0, 0)
 EndFunc
 
 ; Zeichnet den Titel im Windows 11 Style

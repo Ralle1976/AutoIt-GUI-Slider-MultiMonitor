@@ -10,7 +10,8 @@
  loop of the app drew again by then - who answered the request is checked
  in the process of the live proof (proof_repaint.au3). _SmokeCheckMap then
  reads the map in the image, and _SmokeOnScreen compares a point of it with
- the screen.
+ the screen. _SmokeCheckFrame reads the info button in it, the last thing a
+ frame draws: an image without it shows a frame half drawn.
 
  Used by exe_smoke.au3.
 #ce ----------------------------------------------------------------------------
@@ -26,6 +27,10 @@ Global Const $SMOKE_FULL_CONTENT = 2             ; PW_RENDERFULLCONTENT
 ; RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW
 Global Const $SMOKE_REDRAW = 0x0185
 Global Const $SMOKE_MAP_MIN = 10                 ; per cent of the image the map takes at least
+; A point in the flat right part of the info button, as a share of the image:
+; the button lies at 460 to 560 of 600 units and 14 to 44 of 400
+; (VisualizationLayout.au3), its text in its middle. Its fill: E5E5E5
+Global Const $SMOKE_BUTTON[2] = [0.9167, 0.075]
 ; Where an image of a window must show more than black: the share of its
 ; width and height of five points away from the buttons
 Global $SMOKE_POINTS[5][2] = [[0.2, 0.2], [0.4, 0.4], [0.8, 0.4], [0.4, 0.8], [0.8, 0.8]]
@@ -152,6 +157,23 @@ Func _SmokeCheckMap($sName)
     EndIf
     ConsoleWrite("[info] " & $sName & ".png: the monitor map takes " & $iShare & " % of the image" & @CRLF)
     Return _TCheck($iShare >= $SMOKE_MAP_MIN, $sName & ": the image shows the monitor map")
+EndFunc
+
+; A check that an image of the visualizer window is a whole frame: its info
+; button is there, the last thing a frame draws. An image from a gate
+; showed title and monitors and nothing else - a frame half drawn.
+Func _SmokeCheckFrame($sName)
+    Local $hImage = _GDIPlus_ImageLoadFromFile($SMOKE_PROOF_DIR & "\" & $sName & ".png")
+    If $hImage = 0 Then Return _TCheck(False, $sName & ": the image could not be read")
+
+    Local $iX = Int($SMOKE_BUTTON[0] * _GDIPlus_ImageGetWidth($hImage))
+    Local $iY = Int($SMOKE_BUTTON[1] * _GDIPlus_ImageGetHeight($hImage))
+    Local $aColor = _SmokeImagePixel($hImage, $iX, $iY)
+    _GDIPlus_BitmapDispose($hImage)
+
+    ConsoleWrite("[info] " & $sName & ".png: the point " & $iX & "," & $iY & " of the info button shows " & _
+                 _SmokeColorText($aColor) & @CRLF)
+    Return _TCheck(_SmokeSameColor($aColor, _SmokeColor(0xE5, 0xE5, 0xE5)), $sName & ": the image shows the info button")
 EndFunc
 
 ; True for the grey of a GUI window of AutoIt that shows nothing but its

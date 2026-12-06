@@ -14,7 +14,9 @@ import unittest
 from pathlib import Path
 
 from au3_parser import Au3File, strip_code
-from au3_rules import check_dllcall_byref, check_duplicate_includes, check_short_circuit
+from au3_rules import (
+    check_blocks, check_dllcall_byref, check_duplicate_includes, check_short_circuit,
+)
 from au3_source_guards import check_dpi_awareness, check_monitor_change
 from au3_symbol_rules import check_symbols
 
@@ -48,6 +50,22 @@ class AnalyzerRuleTests(unittest.TestCase):
                   'EndFunc\n')
         findings = check_short_circuit([self._sample(broken)])
         self.assertEqual([f.code for f in findings], ["SC001"])
+
+    def test_block_rule_accepts_a_one_line_if_on_two_lines(self):
+        good = ('Func _Demo($a, $b)\n'
+                '    If $a = 0 Or _\n'
+                '       $b = 0 Then Return\n'
+                'EndFunc\n')
+        self.assertEqual(check_blocks(self._sample(good)), [])
+
+    def test_block_rule_wants_the_end_if_of_a_block_if_on_two_lines(self):
+        broken = ('Func _Demo($a, $b)\n'
+                  '    If $a = 0 Or _\n'
+                  '       $b = 0 Then\n'
+                  '        Return\n'
+                  'EndFunc\n')
+        findings = check_blocks(self._sample(broken))
+        self.assertEqual([f.code for f in findings], ["BLK002"])
 
     def test_short_circuit_rule_accepts_separate_error_check(self):
         good = ('Func _Demo()\n'

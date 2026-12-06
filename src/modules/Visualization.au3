@@ -78,11 +78,13 @@ Func _InitVisualization()
     $g_hGraphics = _GDIPlus_GraphicsCreateFromHWND($g_hVisualizerGUI)
     $g_hBitmap = _GDIPlus_BitmapCreateFromGraphics($iWindowWidth, $iWindowHeight, $g_hGraphics)
     $g_hBackBuffer = _GDIPlus_ImageGetGraphicsContext($g_hBitmap)
+    $g_hPresentBitmap = _GDIPlus_BitmapCreateFromGraphics($iWindowWidth, $iWindowHeight, $g_hGraphics)
+    $g_hPresentGraphics = _GDIPlus_ImageGetGraphicsContext($g_hPresentBitmap)
     $g_hVisScaleMatrix = _GDIPlus_MatrixCreate()
     $g_hVisIdentityMatrix = _GDIPlus_MatrixCreate()
 
-    If $g_hGraphics = 0 Or $g_hBitmap = 0 Or $g_hBackBuffer = 0 Or _
-       $g_hVisScaleMatrix = 0 Or $g_hVisIdentityMatrix = 0 Then
+    If $g_hGraphics = 0 Or $g_hBitmap = 0 Or $g_hBackBuffer = 0 Or $g_hPresentBitmap = 0 Or _
+       $g_hPresentGraphics = 0 Or $g_hVisScaleMatrix = 0 Or $g_hVisIdentityMatrix = 0 Then
         _LogError("Konnte GDI+-Objekte nicht erstellen")
         _CloseVisualization()
         Return False
@@ -160,8 +162,12 @@ Func _CloseVisualization()
     ; GDI+ Objekte freigeben (Handles nullen, damit kein Doppel-Dispose möglich ist)
     If $g_hBackBuffer <> 0 Then _GDIPlus_GraphicsDispose($g_hBackBuffer)
     $g_hBackBuffer = 0
+    If $g_hPresentGraphics <> 0 Then _GDIPlus_GraphicsDispose($g_hPresentGraphics)
+    $g_hPresentGraphics = 0
     If $g_hBitmap <> 0 Then _GDIPlus_BitmapDispose($g_hBitmap)
     $g_hBitmap = 0
+    If $g_hPresentBitmap <> 0 Then _GDIPlus_BitmapDispose($g_hPresentBitmap)
+    $g_hPresentBitmap = 0
     If $g_hGraphics <> 0 Then _GDIPlus_GraphicsDispose($g_hGraphics)
     $g_hGraphics = 0
     If $g_hVisScaleMatrix <> 0 Then _GDIPlus_MatrixDispose($g_hVisScaleMatrix)
@@ -252,16 +258,19 @@ Func _OnVisualizerMouseLeave($hWnd, $iMsg, $wParam, $lParam)
 EndFunc
 
 ; Neuzeichnen des Hintergrundes, sobald Windows das Fenster neu zeichnen
-; lässt. Das Fenster hat keinen eigenen Zustand - das Bild ist der
-; Backbuffer - und der wird hier in den DC der Nachricht gezeichnet, ohne
-; auf den nächsten Zug der Hauptschleife zu warten; 1 sagt: der Grund ist
-; erledigt.
+; lässt, ohne auf den nächsten Zug der Hauptschleife zu warten. Das Fenster
+; hat keinen eigenen Zustand - was es zeigt, ist das letzte fertige Bild -
+; und das kommt hier in den DC der Nachricht; 1 sagt: der Grund ist erledigt.
+; Nicht der Backbuffer: Die Nachricht kommt auch mitten in einem Frame an.
+; Im Bild der kompilierten App aus einem Gate standen dann Titel und
+; Monitore mit ihren Nummern, aber kein Marker, keine Legende und kein
+; Info-Button.
 Func _OnVisualizerEraseBkgnd($hWnd, $iMsg, $wParam, $lParam)
-    If $hWnd <> $g_hVisualizerGUI Or $g_hBitmap = 0 Then Return $GUI_RUNDEFMSG
+    If $hWnd <> $g_hVisualizerGUI Or $g_hPresentBitmap = 0 Then Return $GUI_RUNDEFMSG
 
     Local $hGraphic = _GDIPlus_GraphicsCreateFromHDC($wParam)
     If $hGraphic = 0 Then Return $GUI_RUNDEFMSG
-    _GDIPlus_GraphicsDrawImage($hGraphic, $g_hBitmap, 0, 0)
+    _GDIPlus_GraphicsDrawImage($hGraphic, $g_hPresentBitmap, 0, 0)
     _GDIPlus_GraphicsDispose($hGraphic)
     Return 1
 EndFunc

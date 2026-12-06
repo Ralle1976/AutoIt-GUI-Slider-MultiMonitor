@@ -2,9 +2,10 @@
  Helpers of the smoke test: processes, windows and clicks
 
  Starts and ends the copy of the app the smoke started - by its process
- handle, nothing else -, finds the windows of a process, clicks into them
- and asks them to close. No wait here runs without an end: a hung copy of
- the app must not hang the smoke.
+ handle, nothing else -, finds the windows of a process, clicks into them,
+ asks them to close and reads what a process costs while nothing moves. No
+ wait here runs without an end: a hung copy of the app must not hang the
+ smoke.
 
  Used by exe_smoke.au3 and smoke_capture.au3.
 #ce ----------------------------------------------------------------------------
@@ -83,6 +84,37 @@ Func _SmokeEndApp($hProcess)
     If @error Then Return False
     If $aEnded[0] = 0 Then Return False
     Return _SmokeWaitEnded($hProcess, 3000) = $SMOKE_ENDED
+EndFunc
+
+; What a process costs while nothing moves, as a line of information: its
+; processor time over a time at rest. No check - how much is too much is
+; the buyer's call.
+Func _SmokeIdleInfo($iPid, $iMilliseconds)
+    Local $sInfo = "idle: the processor time of the app was not read"
+    Local $hProcess = _WinAPI_OpenProcess($SMOKE_QUERY_LIMITED, 0, $iPid)
+    If $hProcess <> 0 Then
+        Local $iBefore = _SmokeProcessorMs($hProcess)
+        Local $iTimer = TimerInit()
+        Sleep($iMilliseconds)
+        Local $iWall = TimerDiff($iTimer)
+        Local $iAfter = _SmokeProcessorMs($hProcess)
+        _WinAPI_CloseHandle($hProcess)
+        If $iBefore >= 0 And $iAfter >= 0 Then
+            $sInfo = "idle: the app used " & ($iAfter - $iBefore) & " ms of processor time in " & Round($iWall) & _
+                     " ms at rest, " & Round(100 * ($iAfter - $iBefore) / $iWall, 1) & " % of one core"
+        EndIf
+    EndIf
+    ConsoleWrite("[info] " & $sInfo & @CRLF)
+EndFunc
+
+; The processor time of the process behind a handle so far, in milliseconds;
+; -1 when Windows does not tell. Kernel and user time, of every thread.
+Func _SmokeProcessorMs($hProcess)
+    Local $aTimes = DllCall("kernel32.dll", "int", "GetProcessTimes", "handle", $hProcess, _
+                            "int64*", 0, "int64*", 0, "int64*", 0, "int64*", 0)
+    If @error Then Return -1
+    If $aTimes[0] = 0 Then Return -1
+    Return Int(($aTimes[4] + $aTimes[5]) / 10000)     ; the times count units of 100 nanoseconds
 EndFunc
 
 ; The ids of the processes that run the exe file itself; the number of the

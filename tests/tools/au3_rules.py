@@ -92,6 +92,18 @@ def check_duplicate_includes(files: list[Au3File]) -> list[Issue]:
     return issues
 
 
+def statement_on(code: list[str], index: int) -> str:
+    """The statement that starts on line `index`, in lower case.
+
+    A line ending in " _" continues on the next one, as in AutoIt.
+    """
+    parts = [code[index].strip().lower()]
+    while parts[-1].endswith(" _") and index + 1 < len(code):
+        index += 1
+        parts.append(code[index].strip().lower())
+    return " ".join(parts)
+
+
 def check_blocks(au3: Au3File) -> list[Issue]:
     issues = []
     stack: list[tuple[str, int]] = []
@@ -117,7 +129,9 @@ def check_blocks(au3: Au3File) -> list[Issue]:
         head = low.split("(", 1)[0]
 
         if head.startswith("if ") or head == "if":
-            if re.search(r"\bthen\s+\S", low):
+            # A one-line If may break its condition over lines: its Then
+            # stands on one of them, not on the first
+            if re.search(r"\bthen\s+\S", statement_on(au3.code, lineno - 1)):
                 continue
             stack.append(("if", lineno))
             continue

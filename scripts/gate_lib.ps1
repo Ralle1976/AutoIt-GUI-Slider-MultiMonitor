@@ -167,7 +167,7 @@ function Push-Shots($message) {
     git add -A docs/screenshots 2>&1 | Out-Null
     if (@(git status --short docs/screenshots).Count -gt 0) {
         $result = "failed"
-        git -c ("user.name=" + $name) -c ("user.email=" + $mail) commit -q -m $message 2>&1 | Out-Null
+        git -c ("user.name=" + $name) -c ("user.email=" + $mail) commit -q -s -m $message 2>&1 | Out-Null
         git push -q origin $branch 2>&1 | Out-Null
         if ($LASTEXITCODE -eq 0) { $result = "ok" } else { $script:Keep = $true }
     }
