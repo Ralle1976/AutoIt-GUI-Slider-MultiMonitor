@@ -65,7 +65,7 @@ ConsoleWrite("PROBE: measured: " & $bMeasured & " " & $iWidth & "x" & $iHeight &
 ; The way of the app: the window on the monitor with 200 %
 _CenterOnMonitor($g_hMainGUI, 1)
 Sleep(600)
-__RefreshMainGuiFonts()
+_RefreshMainGuiFonts()
 Sleep(300)
 Local $aAfter = ControlGetPos($g_hMainGUI, "", $sID)
 ConsoleWrite("PROBE: after the move: " & $aAfter[0] & "," & $aAfter[1] & " " & _
