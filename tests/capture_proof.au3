@@ -13,7 +13,9 @@
                             moved through the public _SliderSystem_* functions,
                             and the windows of the app - the configuration
                             dialog and the main window - measured while they
-                            belong to this script (proof_windows.au3)
+                            belong to this script (proof_windows.au3) - and
+                            the visualizer asked to draw itself again
+                            (proof_repaint.au3)
 
  The images go to tests/output/proof/. Nothing but the windows of this
  script is drawn or read.
@@ -26,6 +28,7 @@
 #include "proof_pixels.au3"
 #include "proof_text.au3"
 #include "proof_windows.au3"
+#include "proof_repaint.au3"
 
 Func _ProofRenderMode()
     Local $aTwo[2] = [1.0, 1.0]
@@ -261,6 +264,7 @@ Func _ProofLiveMode()
     Next
     _ProofFrameInfo("live")
     _ProofCheckTexts("live")
+    _ProofRepaint()
 
     ; Parked at every edge, and back in after each
     Local $aSides[4] = [$POS_LEFT, $POS_RIGHT, $POS_TOP, $POS_BOTTOM]

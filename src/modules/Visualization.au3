@@ -251,10 +251,11 @@ Func _OnVisualizerMouseLeave($hWnd, $iMsg, $wParam, $lParam)
     Return $GUI_RUNDEFMSG
 EndFunc
 
-; Neuzeichnen des Hintergrundes. Das Fenster hat keinen eigenen Zustand -
-; das Bild ist der Backbuffer. Ohne diesen Handler malte es bei der Anfrage
-; nur seinen grauen Grund: PrintWindow bekam eine leere Karte. Gezeichnet
-; wird der Backbuffer in den DC der Nachricht; 1 sagt: der Grund ist erledigt.
+; Neuzeichnen des Hintergrundes, sobald Windows das Fenster neu zeichnen
+; lässt. Das Fenster hat keinen eigenen Zustand - das Bild ist der
+; Backbuffer - und der wird hier in den DC der Nachricht gezeichnet, ohne
+; auf den nächsten Zug der Hauptschleife zu warten; 1 sagt: der Grund ist
+; erledigt.
 Func _OnVisualizerEraseBkgnd($hWnd, $iMsg, $wParam, $lParam)
     If $hWnd <> $g_hVisualizerGUI Or $g_hBitmap = 0 Then Return $GUI_RUNDEFMSG
 

@@ -5,9 +5,12 @@
  screen behind it never gets into the image - and checks that the image
  shows more than black. Before the visualizer is put into an image the
  smoke asks it to draw itself again (_SmokeRepaint): the window gets its
- map by being drawn into, and it has to show the map again when Windows
- asks it to. _SmokeCheckMap then reads the map in the image, and
- _SmokeOnScreen compares a point of it with the screen.
+ map by being drawn into, and it must not be left without it. The image is
+ taken right after the request, so it shows the map as well when the main
+ loop of the app drew again by then - who answered the request is checked
+ in the process of the live proof (proof_repaint.au3). _SmokeCheckMap then
+ reads the map in the image, and _SmokeOnScreen compares a point of it with
+ the screen.
 
  Used by exe_smoke.au3.
 #ce ----------------------------------------------------------------------------

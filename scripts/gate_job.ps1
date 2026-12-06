@@ -1,6 +1,6 @@
 # The complete gate of the GUI Slider, for a Windows machine with AutoIt.
 # It clones the branch, runs the offline check suite, the proof rendered and
-# live, four red runs (a change that has to turn the proof or the smoke
+# live, five red runs (a change that has to turn the proof or the smoke
 # red), the builds of both architectures with the smoke of each - and pushes
 # the proof images to the job branch when they are strictly green.
 #
@@ -33,10 +33,10 @@ $appDir = Join-Path $work "smoke\app"
 $redDir = Join-Path $work "smoke\red"
 $script:Keep = $false
 $script:TimedOut = $false
-$script:Push = "none"
+$script:Push = ""
 $script:Apps = @()
 
-Say "JOB: gate, proof, four red runs, builds, exe smoke"
+Say "JOB: gate, proof, five red runs, builds, exe smoke"
 $stale = @(Get-CimInstance Win32_Process -Filter "Name='GUI-Slider.exe'" | Where-Object { $_.ExecutablePath -like "*\gui-slider-gate-*\*" })
 Say ("STALE-GATE-APP: " + $stale.Count)
 foreach ($proc in $stale) { Stop-Tree $proc.ProcessId }
@@ -171,18 +171,34 @@ if (Set-Mutation "src\modules\DpiAwareness.au3" '$g_fGuiScale = _GetGuiScale()' 
 } else { $script:Keep = $true }
 Say ("RED-GUI: " + $redgui + " (windows at half their size, live)")
 
-# Red run 4: the visualizer no longer paints itself again - the smoke of the
-# compiled app has to say so
+# Red run 4: the visualizer no longer draws its map into a request to draw
+# itself again - the live proof asks the handler of the window in its own
+# process, where nothing depends on timing, and has to say so
 $redrepaint = "skipped"
-$hook = '    GUIRegisterMsg($WM_ERASEBKGND, "_OnVisualizerEraseBkgnd")'
-if (Set-Mutation "src\modules\Visualization.au3" $hook ('    ; ' + $hook.Trim())) {
-    $exe = Join-Path $redDir "repaint\GUI-Slider.exe"
-    if ((Build-Exe "build-red-repaint" $exe "/x64") -eq "ok") {
-        $redrepaint = Red-Run "red-repaint-smoke" $smokeScript ('"' + $exe + '"') 240 "^\[FAIL\] exe-visualizer: the image shows the monitor map"
-    } else { $redrepaint = "not built" }
+$erase = '    _GDIPlus_GraphicsDrawImage($hGraphic, $g_hBitmap, 0, 0)'
+if (Set-Mutation "src\modules\Visualization.au3" $erase ('    ; ' + $erase.Trim())) {
+    $redrepaint = Red-Run "red-repaint-live" $proofScript "live" 150 "^\[FAIL\] live: asked to draw itself again, the visualizer draws the map into the request"
     Undo-Mutation "src\modules\Visualization.au3"
 } else { $script:Keep = $true }
-Say ("RED-REPAINT: " + $redrepaint + " (no repaint handler, smoke)")
+Say ("RED-REPAINT: " + $redrepaint + " (the handler draws nothing, live)")
+
+# Red run 5: the visualizer paints nothing on its window, neither in the
+# main loop nor on a request - the image of the compiled app has to stay
+# without the map, whatever PrintWindow makes of the window
+$redpaint = "skipped"
+$copy = '    _GDIPlus_GraphicsDrawImage($g_hGraphics, $g_hBitmap, 0, 0)'
+$hook = '    GUIRegisterMsg($WM_ERASEBKGND, "_OnVisualizerEraseBkgnd")'
+$copied = Set-Mutation $draw $copy ('    ; ' + $copy.Trim())
+$hooked = Set-Mutation "src\modules\Visualization.au3" $hook ('    ; ' + $hook.Trim())
+if ($copied -and $hooked) {
+    $exe = Join-Path $redDir "paint\GUI-Slider.exe"
+    if ((Build-Exe "build-red-paint" $exe "/x64") -eq "ok") {
+        $redpaint = Red-Run "red-paint-smoke" $smokeScript ('"' + $exe + '"') 240 "^\[FAIL\] exe-visualizer: the image shows the monitor map"
+    } else { $redpaint = "not built" }
+} else { $script:Keep = $true }
+Undo-Mutation $draw
+Undo-Mutation "src\modules\Visualization.au3"
+Say ("RED-PAINT: " + $redpaint + " (the visualizer paints nothing, smoke)")
 
 $restored = @(git -C $repo status --short).Count
 Say ("RESTORED: " + $restored)
@@ -198,5 +214,6 @@ if ($script:Keep) {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
     if (Test-Path $work) { $removed = $false }
 }
-Say ("FINAL: git " + $git + " | gate " + $verdict + " au3check " + $clean + " tests " + $testsOk + " | render " + $render + $(if ($renderOk) { " green" } else { " NOT GREEN" }) + " | live " + $live + $(if ($liveOk) { " green" } else { " NOT GREEN" }) + " | red-draw " + $red + " | red-font " + $redfont + " | build " + $build + " | smoke " + $smoke + " | red-gui " + $redgui + " | red-repaint " + $redrepaint + " | restored " + $restored + " | push " + $script:Push + " | stale-app " + $stale.Count + " left " + $left.Count + " work-removed " + $removed)
+if ($script:Push -eq "") { $script:Push = "none" }
+Say ("FINAL: git " + $git + " | gate " + $verdict + " au3check " + $clean + " tests " + $testsOk + " | render " + $render + $(if ($renderOk) { " green" } else { " NOT GREEN" }) + " | live " + $live + $(if ($liveOk) { " green" } else { " NOT GREEN" }) + " | red-draw " + $red + " | red-font " + $redfont + " | build " + $build + " | smoke " + $smoke + " | red-gui " + $redgui + " | red-repaint " + $redrepaint + " | red-paint " + $redpaint + " | restored " + $restored + " | push " + $script:Push + " | stale-app " + $stale.Count + " left " + $left.Count + " work-removed " + $removed)
 exit 0
