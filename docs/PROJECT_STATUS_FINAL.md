@@ -1,5 +1,12 @@
 # GUI-Slider-MultiMonitor - Finaler Projektstatus
 
+> **Historischer Stand vom 1. Juni 2025 (Version 2.0 Final).** Die Modulliste,
+> die Zahlen und die Einschätzung am Ende beschreiben das Projekt von damals.
+> Die heutige Struktur steht in [ARCHITECTURE.md](ARCHITECTURE.md), die
+> offenen Punkte in der [Roadmap](../ROADMAP.md). Erneuert ist nur der
+> Abschnitt "Performance" - mit den Messwerten, die das Gate im Dezember 2026
+> an der kompilierten App genommen hat ([QUALITY_GATE.md](QUALITY_GATE.md)).
+
 ## 🎯 Projektzusammenfassung
 
 Das GUI-Slider-MultiMonitor Projekt ist ein AutoIt-basiertes Tool zur intelligenten Navigation zwischen mehreren Monitoren. Die GUI kann zu den Bildschirmrändern ausgefahren werden und ermöglicht nahtlose Multi-Monitor-Workflows.
@@ -104,10 +111,17 @@ Das Projekt enthält eine umfassende Test-Anwendung:
 
 ## 🚀 Performance
 
-- **Startup Zeit**: < 2 Sekunden
-- **Animation Performance**: 40 FPS bei Ease-In-Out
-- **Memory Usage**: ~15 MB RAM
-- **CPU Usage**: < 1% im Idle-Zustand
+Gemessen im Dezember 2026 am Gate (AutoIt 3.3.18, Schreibtisch mit drei
+Monitoren) vom Smoke der kompilierten App
+([QUALITY_GATE.md](QUALITY_GATE.md)):
+
+- **In Ruhe**: 0 % (x64) und 0,2 % (x86) eines Kerns - Prozessortime der App
+  über zehn Sekunden. Vor dem Schlüssel des Frames zeichnete der Visualizer
+  bei jedem Update neu: 5 bis 7 %
+- **Ein Frame des Visualizers**: 9 bis 20 ms bei 100 % Skalierung, 18 ms bei
+  200 %
+- Nicht gemessen in dieser Welle: Startzeit, Framerate der Animation und
+  Speicherbelegung
 
 ## 📈 Erweiterungsmöglichkeiten
 
@@ -133,6 +147,6 @@ Das GUI-Slider-MultiMonitor Projekt ist ein **vollständig funktionsfähiges, pr
 
 ---
 
-*Letztes Update: 1. Juni 2025*  
+*Letztes Update: 1. Juni 2025; Abschnitt "Performance": 6. Dezember 2026*  
 *Version: 2.0 Final*  
 *Autor: Ralle1976*

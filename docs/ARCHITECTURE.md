@@ -24,7 +24,6 @@ Das GUI-Slider-MultiMonitor System basiert auf einer modularen Architektur mit k
     auf jedem Ausstieg (0 im Erfolgsfall)
   - `_DetermineSlideDirection()`: Automatische Richtungsbestimmung
   - `_MoveToNextMonitor()`: Monitor-Wechsel
-  - `_CenterOnMonitor()`: GUI zentrieren
   - `_ToggleSlide()`: Umschalten ein/aus; fährt von der Seite ein, an der das
     Fenster geparkt ist
   - `_IsWindowOutOfBounds()`: verloren-Prüfung, park-bewusst (siehe unten)
@@ -76,9 +75,58 @@ Das GUI-Slider-MultiMonitor System basiert auf einer modularen Architektur mit k
   - `_CheckAutoSlide()`: Zyklische Prüfung (Maus über GUI/Rand?)
   - `_IsMouseOverVisibleEdge()`: Erkennung des sichtbaren Randes
 
-#### Visualisierung (3 Module)
-Die Visualisierung ist bewusst getrennt, damit Geometrie, Zeichnen und
-Lebenszyklus unabhängig testbar bleiben. Alles rechnet in den Einheiten eines
+#### MainWindow.au3
+- **Zweck**: Das Hauptfenster der App bauen - Titel, Monitor-Info, die fünf
+  Buttons und die Statuszeile
+- **Hauptfunktion**: `_CreateMainGUI()`. Die Maße stehen in Einheiten von
+  100 % Anzeigeskalierung und wachsen über `_ScaleGui()` (DpiAwareness.au3) -
+  so wie eine Schrift in Punkt
+- **Warum eine eigene Datei**: Die Ereignisse des Fensters verbindet
+  `main.au3` mit den Funktionen in `GUIControl.au3`. Stünden sie hier, wären
+  sie für AutoIt undefiniert, das jede Datei für sich prüft
+
+#### WindowPlacement.au3
+- **Zweck**: Ein Fenster auf einen Monitor bringen
+- **Hauptfunktion**: `_CenterOnMonitor($hWindow, $iMonitor)`: zentriert das
+  Fenster auf einem Monitor, setzt den aktiven Monitor und beendet den
+  Parkzustand. Ein ungültiger Monitor fällt auf den primären zurück
+- **Warum eine eigene Datei**: Auch der Visualizer setzt einen Klick auf einen
+  Monitor so um - und `SliderLogic.au3` bindet den Visualizer ein
+
+#### GUIControl.au3
+- **Zweck**: Hier laufen die Ereignisse der App zusammen
+- **Hauptfunktionen**:
+  - `_OnButtonLeft()` bis `_OnButtonCenter()`, `_OnPrimaryDown()`: die fünf
+    Buttons und das Ziehen am Fenster
+  - `_RegisterHotkeys()` und die `_Hotkey*()`-Funktionen
+  - `_StandardSlide*()`, `_ClassicSlide*()`, `_DirectSlide*()`,
+    `_ContinuousSlide*()`: die vier Richtungen je Modus; die Fassade ruft
+    sie auf
+  - `_SmartMoveToMonitor()`, `_AnimatedMoveToMonitor()`: der Weg von einem
+    Monitor zum anderen
+  - `_ShowGUI()`, `_HideGUI()`, `_PositionAtEdge()`, `_FastMoveToMonitor()`,
+    `_CheckAutoSlideIn()`, `_UpdateMonitorInfo()`,
+    `_UpdateCurrentMonitor()`, `_UpdateStatus()`
+
+#### ConfigManager.au3
+- **Zweck**: Die INI-Konfiguration der App lesen, prüfen, schreiben,
+  exportieren und importieren
+- **Hauptfunktionen**: `_LoadConfig()`, `_SaveConfig()`,
+  `_CreateDefaultConfig()`, `_GetConfigValue()`, `_SetConfigValue()`,
+  `_GetHotkeys()`, `_GetBehaviorSettings()`, `_ValidateConfig()`,
+  `_ExportConfig()`, `_ImportConfig()`, `_ResetConfig()`
+
+#### Logging.au3
+- **Zweck**: Ein Log für die App und die UDF, mit Rotation
+- **Hauptfunktionen**: `_InitLogging()`, `_CloseLogging()`,
+  `_RotateLogFile()`, `_LogMessage()`, `_LogError()`, `_LogWarning()`,
+  `_LogInfo()`, `_LogDebug()`, `_LogMonitorInfo()`,
+  `_LogWindowPosition()`, `_LogSlideOperation()`
+
+#### Visualisierung (4 Module)
+Die Visualisierung ist bewusst getrennt, damit Geometrie, Zeichnen,
+Lebenszyklus und der Wechsel eines Frames unabhängig testbar bleiben. Alles
+rechnet in den Einheiten eines
 festen Layouts von 600 × 400; die Anzeigeskalierung kommt nur über den
 Faktor `$g_fVisFactor` hinein.
 
@@ -111,7 +159,25 @@ Faktor `$g_fVisFactor` hinein.
     Anzeigeskalierung, eine Welt-Transformation hält das Zeichnen in den
     Einheiten des Layouts. Die Fensternachrichten der Maus zählen in Pixeln
     des Fensters; die Handler rechnen sie zurück.
-  - Fensternachrichten (`WM_LBUTTONDOWN`, `WM_MOUSEMOVE`, `WM_MOUSELEAVE`)
+  - `_OnVisualizerEraseBkgnd()`: auf `WM_ERASEBKGND` zeigt das Fenster die
+    Kopie des letzten ganzen Frames (`$g_hPresentBitmap`) - nie den Puffer,
+    der gerade halb gezeichnet sein könnte. `_DrawVisualization()` zeichnet
+    erst den Puffer, macht ihn zur Kopie und zeigt die Kopie
+  - Fensternachrichten (`WM_LBUTTONDOWN`, `WM_MOUSEMOVE`, `WM_MOUSELEAVE`,
+    `WM_ERASEBKGND`)
+- **VisualizationFrame.au3** – der Wechsel eines Frames
+  - `_VisualFrameKey()`: alles, wovon ein Bild abhängt, als Text - Faktor und
+    Größe des Bildes, die Monitore mit ihrer Skalierung, der aktuelle und der
+    Monitor unter der Maus, Parkzustand, sichtbarer Rand und Rechteck des
+    Slider-Fensters
+  - `$g_sVisualFrameDrawn`: der Schlüssel des zuletzt gezeichneten Frames.
+    `_UpdateVisualization()` nimmt den Schlüssel vor dem Zeichnen und merkt
+    ihn danach; `_CloseVisualization()` setzt ihn zurück. Die Hauptschleife
+    fragt alle 100 ms nach einem Update - vorher zeichnete jedes davon einen
+    ganzen Frame, in Ruhe 5 bis 7 % eines Kerns der kompilierten App
+  - Die Regeln `FRAME001` und `FRAME002` des Analyzers prüfen, dass der
+    Schlüssel jeden Eingang des Zeichnens nennt und dass das Update ihn vor
+    dem Zeichnen nimmt
 
 #### DpiAwareness.au3
 - **Zweck**: DPI-Awareness des Prozesses und Koordinatenraum der Monitore
@@ -124,6 +190,9 @@ Faktor `$g_fVisFactor` hinein.
   - `_GetMonitorDpi()`: DPI eines Monitors (0 = nicht ermittelbar)
   - `_GetMonitorCoordinateScale()`: Faktor zwischen den physischen
     Monitor-Rechtecken und dem Koordinatenraum der Fenster-APIs
+  - `_GetGuiScale()`, `_ScaleGui()`: Größe der eigenen Fenster. `_GetGuiScale()`
+    liest die DPI einmal pro Prozess: Hauptfenster und Konfigurationsdialog
+    wachsen mit der System-Skalierung, nicht mit der ihres Monitors
 - **Warum**: `GetMonitorInfo` liefert physische Pixel, `WinGetPos` und
   `MouseGetPos` liefern in einem DPI-unaware Prozess virtualisierte
   Koordinaten. Wer beide direkt vergleicht, verfehlt Slide-Ziel und

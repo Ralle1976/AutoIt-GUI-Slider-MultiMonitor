@@ -11,8 +11,9 @@
 
 ## Near-Term Priorities
 
-- Public-main consolidation: the Windows gate is green on the consolidated stand; manual acceptance tests A1 to A11 and the sign-off of the behaviour changes in `docs/SPEC_WALL.md` are open
-- Visualizer: draw the monitors at their real positions - today they are placed in one gapless row that keeps only the vertical offset (A10 in `docs/SPEC_WALL.md`)
+- Public-main consolidation: the gate as a job is green on the consolidated stand (`scripts/gate_job.ps1`: complete gate, proof rendered and live, smoke of both builds, nine red runs); manual acceptance tests A1 to A11 and the sign-off of the behaviour changes in `docs/SPEC_WALL.md` are open
+- Window scaling of the app's own windows: the main window and the configuration dialog grow through `_ScaleGui()`, which reads the display scaling once per process - on a monitor whose scaling differs from the system scaling they keep the size of the system scaling (read from the code, not measured on such a desk)
+- The smoke of the compiled app does not measure the texts of the app's windows; only the live proof does, in its own process
 - Split the four files over the 500-line budget: `GUIControl.au3`, `MonitorDetection.au3`, `AutoSlideMode.au3`, `examples/simple-example-onevent.au3`
 - Resolve the second configuration system: `src/includes/Settings.au3` is not included anywhere and reads other sections than `ConfigManager.au3` and the example INI
 - Remove the dead code `_CorrectMonitorPositions()` in `MonitorDetection.au3`
@@ -45,6 +46,23 @@
   re-assigned and the visualizer is refreshed
 - Negative virtual-screen layouts and the DEVMODEW struct are covered by the
   offline reference model and the static analyzer
+- Visualizer draws the monitors as Windows arranges them (A10): gaps and
+  stacked rows stay, one factor for all, the map lies centred; a click on a
+  monitor brings the window to that monitor, and the main window numbers the
+  monitors like the map does
+- Visualizer at rest: `_UpdateVisualization()` draws only when the key of the
+  frame changed (`VisualizationFrame.au3`). The compiled app went from 5 to 7
+  per cent of one core to 0 (x64) and 0.2 (x86) per cent, measured by the
+  smoke; the analyzer rules `FRAME001` and `FRAME002` keep the key complete
+- A frame is never shown half drawn: the window is repainted from a copy of
+  the last whole frame
+- The visual proof (`tests/capture_proof.au3`): ten desk layouts rendered
+  from synthetic data, three of them again at 200 %, and a live run on the
+  real desk with the windows of the app
+- The gate as a job (`scripts/gate_job.ps1`) with nine red runs: a change
+  that has to turn the proof or the smoke red
+  ([docs/QUALITY_GATE.md](docs/QUALITY_GATE.md))
+- Analyzer rules for a file that is checked on its own (`SYM004`, `VAR002`)
 
 ## Maintenance & Quality
 

@@ -198,7 +198,7 @@ vorhandenen Code:
 | A6 | `_UpdateVisualization()` setzt den aktiven Monitor anhand der Fenstermitte - nur bei offenem Visualizer | Durch das gespeicherte Parkziel ohne Folge fürs Einfahren |
 | A7 | Die Fensternachrichten des Visualizers werden nicht abgemeldet | Ohne Folge, solange der Visualizer einmal pro Prozess läuft |
 | A9 | `_FastMoveToMonitor()`, `_SmartMoveToMonitor()`, `_AnimatedMoveToMonitor()` setzen den Parkzustand zurück, aber nicht `$g_bParkedPosValid` | Harmlos: das nächste Ausfahren überschreibt die gemerkte Position, weil das Fenster eingefahren ist |
-| A10 | `_RepositionMonitorsSequentially()` hängt die Monitore lückenlos in eine Reihe und übernimmt nur die Y-Position: Horizontale Lücken und übereinanderliegende Monitore zeigt der Visualizer nicht original | Aus dem Code gelesen, nicht am Bildschirm gemessen. Zeichnung und Treffer-Test nutzen dieselbe Geometrie, das Klickziel stimmt; die echte Anordnung ist eine eigene Änderung |
+| A10 | `_RepositionMonitorsSequentially()` hängt die Monitore lückenlos in eine Reihe und übernimmt nur die Y-Position: Horizontale Lücken und übereinanderliegende Monitore zeigt der Visualizer nicht original | Aus dem Code gelesen, nicht am Bildschirm gemessen. Zeichnung und Treffer-Test nutzen dieselbe Geometrie, das Klickziel stimmt. **Erledigt am 6. Dezember 2026:** `_RepositionMonitorsSequentially()` gibt es nicht mehr, `_BuildVisualLayout()` hält Lücken und Stapel - geprüft vom Proof (`render-gap`, `render-stacked`), siehe 8 |
 
 Erledigt in dieser Welle: A8. Die Selbsttests der Analyzer-Regeln liegen
 jetzt in `test_analyzer_rules.py` (298 Zeilen), die Quell-Guards in
@@ -305,7 +305,10 @@ aufgeführt, statt sie mitzunehmen.
 
 - Aufteilung der vier Dateien über 500 Zeilen (A1)
 - Visualizer: Monitore an ihrer echten Position zeichnen (A10) - heute eine
-  lückenlose Reihe, nur die Y-Position ist die von Windows
+  lückenlose Reihe, nur die Y-Position ist die von Windows. **Erledigt am
+  6. Dezember 2026:** `_BuildVisualLayout()` (VisualizationLayout.au3) zeichnet
+  die Monitore so, wie Windows sie anordnet; geprüft von
+  `tests/test_visual_layout.au3` und vom Proof (`render-gap`, `render-stacked`)
 - Auflösung des doppelten Konfigurationssystems (A4) und Abgleich der
   Beispiel-INI
 - Entfernen des toten Codes (A3)

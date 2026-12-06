@@ -78,35 +78,14 @@ Ein vollständiges OnEvent-Beispiel finden Sie in [examples/simple-example-oneve
 
 ## 🎛️ Slider-Modi
 
-### **Continuous Mode** (EMPFOHLEN) ⭐
-```autoit
-_SliderSystem_SetMode($SLIDER_MODE_CONTINUOUS)
-```
-- Intelligente Navigation zu entferntesten Monitoren
-- Perfekte Verfahrwege mit Versatz-Berücksichtigung
-- Slide OUT am Zielmonitor in gewünschter Richtung
-- Optimal für komplexe Multi-Monitor-Setups
+Gewählt wird der Modus mit `_SliderSystem_SetMode($sMode)`:
 
-### **Direct Mode**
-```autoit
-_SliderSystem_SetMode($SLIDER_MODE_DIRECT)
-```
-- Ignoriert Nachbar-Monitore
-- Fährt sofort am aktuellen Monitor raus
-
-### **Classic Mode**
-```autoit
-_SliderSystem_SetMode($SLIDER_MODE_CLASSIC)
-```
-- Zwei-Klick-System
-- 1. Klick = Monitor wechseln, 2. Klick = Slide OUT
-
-### **Standard Mode**
-```autoit
-_SliderSystem_SetMode($SLIDER_MODE_STANDARD)
-```
-- Original-Verhalten
-- Monitor-Wechsel bei Nachbarn, sonst Slide OUT
+| Modus | Konstante | Verhalten |
+| --- | --- | --- |
+| **Continuous** (empfohlen) | `$SLIDER_MODE_CONTINUOUS` | Intelligente Navigation zu entferntesten Monitoren, Verfahrwege mit Versatz-Berücksichtigung, Slide OUT am Zielmonitor in gewünschter Richtung - optimal für komplexe Setups |
+| **Direct** | `$SLIDER_MODE_DIRECT` | Ignoriert Nachbar-Monitore, fährt sofort am aktuellen Monitor raus |
+| **Classic** | `$SLIDER_MODE_CLASSIC` | Zwei-Klick-System: 1. Klick wechselt den Monitor, 2. Klick fährt aus |
+| **Standard** | `$SLIDER_MODE_STANDARD` | Original-Verhalten: Monitor-Wechsel bei Nachbarn, sonst Slide OUT |
 
 ## 📋 Funktionsreferenz
 
@@ -219,6 +198,12 @@ eine Welt-Transformation hält das Zeichnen in den Einheiten des Layouts: Bei
 wie bei 100 %. In Punkt angelegt hätte GDI+ sie über das DPI des Prozesses
 verdoppelt - der Titel lief oben über, die Legende unten weg.
 
+Eine zweite Grenze betrifft die Fenster der App, nicht den Visualizer:
+Hauptfenster und Konfigurationsdialog wachsen mit der System-Skalierung, weil
+`_GetGuiScale()` die DPI einmal für den Prozess liest. Auf einem Monitor, dessen
+Skalierung von der System-Skalierung abweicht, behalten sie deshalb die Größe
+der System-Skalierung. Nicht behoben.
+
 ### Monitor-Änderungen zur Laufzeit
 
 Wird ein Monitor an- oder abgesteckt, verschoben oder in der Auflösung
@@ -290,6 +275,7 @@ zu fragen.
 - **Interaktive Steuerung**: Klick auf einen Monitor wechselt dorthin, die Maus hebt einen Monitor hervor
 - **Info-Button** für die Daten, mit denen der Slider arbeitet
 - **Stimmig bei jeder Anzeigeskalierung**: Fenster und Schriften wachsen mit dem Monitor
+- **Zeichnet nur bei Änderung**: Solange sich Maus, Fenster und Monitor-Layout nicht ändern, kostet ein Update kein Zeichenwerk - in Ruhe liegt die kompilierte App nahe 0 % eines Kerns (vorher 5 bis 7 %)
 
 Bilder des gezeichneten Panels liegen in [docs/screenshots/](docs/screenshots/), geschrieben vom Proof unter [tests/capture_proof.au3](tests/capture_proof.au3). Was der Visualizer zeichnet und warum, steht in [docs/WINDOWS11_VISUALIZER_IMPLEMENTATION.md](docs/WINDOWS11_VISUALIZER_IMPLEMENTATION.md).
 
@@ -302,7 +288,9 @@ AutoIt-GUI-Slider-MultiMonitor/
 │   └── simple-example-onevent.au3      # Vollständiges OnEvent-Beispiel
 ├── scripts/
 │   ├── check_public_hygiene.py         # Zero-Leak Hygiene-Check (lokal und in CI)
-│   └── run_checks.py                   # Test- & Build-Gate (Windows + AutoIt)
+│   ├── run_checks.py                   # Komplett-Gate (Windows + AutoIt)
+│   ├── gate_job.ps1                    # Das Gate als Job: Komplett-Gate, Proof live, Smoke, neun Rot-Läufe
+│   └── gate_lib.ps1                    # Die Funktionen des Job-Gates
 ├── src/
 │   ├── main.au3                        # Haupteinstiegspunkt der Anwendung
 │   ├── includes/
@@ -323,14 +311,18 @@ AutoIt-GUI-Slider-MultiMonitor/
 │   │   ├── SliderSystem.au3            # Die _SliderSystem_*-API (einzige Implementierung)
 │   │   ├── Visualization.au3           # Visualizer-Steuerung (Init/Update/Close)
 │   │   ├── VisualizationLayout.au3     # Visualizer-Geometrie, DPI, Hit-Test
-│   │   └── VisualizationDraw.au3       # GDI+-Zeichenroutinen
+│   │   ├── VisualizationDraw.au3       # GDI+-Zeichenroutinen
+│   │   ├── VisualizationFrame.au3      # Der Schlüssel eines Frames: zeichnen nur, wenn sich das Bild ändert
+│   │   ├── MainWindow.au3              # Hauptfenster der App (fünf Buttons)
+│   │   └── WindowPlacement.au3         # Fenster auf einem Monitor zentrieren
 │   └── config/
 │       └── settings.ini.example        # Beispiel-Konfiguration
 ├── docs/
 │   ├── ARCHITECTURE.md                 # Architektur-Dokumentation
 │   ├── SPEC_WALL.md                    # Meilenstein-Spezifikation und EGM-Audit
 │   ├── ACCEPTANCE_TESTS.md             # Abnahmetests für die manuelle Prüfung
-│   ├── PROJECT_STATUS_FINAL.md         # Finaler Projektstatus
+│   ├── PROJECT_STATUS_FINAL.md         # Finaler Projektstatus (Stand 1. Juni 2025)
+│   ├── QUALITY_GATE.md                  # Die drei Gates, der Proof, der Smoke und die neun Rot-Läufe
 │   ├── WINDOWS11_VISUALIZER_IMPLEMENTATION.md  # Was der Visualizer zeichnet und warum
 │   ├── Ansicht1.jpg                    # Screenshot
 │   ├── screenshots/                    # Vom Proof geschriebene Bilder des Visualizers
@@ -340,9 +332,15 @@ AutoIt-GUI-Slider-MultiMonitor/
     ├── capture_proof.au3               # Visueller Proof: zehn Desk-Layouts, drei davon bei 200 % (render), oder der echte Desk (live)
     ├── proof_text.au3                  # Misst die Texte des Visualizers gegen ihre Zeilen
     ├── proof_pixels.au3                # Liest den Backbuffer des Visualizers Pixel für Pixel
-    ├── exe_smoke.au3                   # Smoke der kompilierten App: Start, Parken per Klick, Schließen von außen
+    ├── proof_windows.au3               # Misst die Texte der Fenster der App gegen ihre Controls (live)
+    ├── proof_repaint.au3               # Neuzeichnen auf Anforderung von Windows, im eigenen Prozess (live)
+    ├── proof_frame.au3                 # In Ruhe zeichnet ein Update keinen Frame (live)
+    ├── control_text.au3                # Textbreite in der Schrift eines echten Controls
+    ├── exe_smoke.au3                   # Smoke der kompilierten App: Start, Parken per Klick, Ruhe, Schließen von außen
     ├── smoke_tools.au3                 # Helfer des Smokes: Prozesse, Fenster, Klicks, Schließwünsche
     ├── smoke_capture.au3               # Schreibt die Fenster der App als PNG (PrintWindow)
+    ├── smoke_click.au3                 # Klicks des Smokes auf den eigenen Button der App
+    ├── smoke_main.au3                  # Liest die fünf Buttons im Bild des Hauptfensters
     ├── run_checks.py                   # Führt alle Offline-Checks aus
     ├── debug_monitors.au3              # Monitor-Debug-Tool
     ├── test_auto_slide.au3             # Auto-Slide-Test (öffnet Test-GUI)
@@ -354,27 +352,7 @@ AutoIt-GUI-Slider-MultiMonitor/
     ├── test_slider_facade.au3          # Die öffentliche _SliderSystem_*-API
     ├── test_visual_helpers.au3         # Reine Helfer des Visualizer-Layouts (Legende, Marker)
     ├── test_visual_layout.au3          # Das gezeichnete Layout: Lücken und Stapel bleiben erhalten
-    └── tools/
-        ├── au3_parser.py               # AutoIt-Parser (Includes, Funktionen)
-        ├── au3_rules.py                # Regeln des statischen Analyzers
-        ├── au3_symbol_rules.py         # Symbol- und Deklarationsregeln
-        ├── au3_source_guards.py        # Regression-Guards (Monitor-Index, DPI, sichtbarer Rand)
-        ├── au3_slide_rules.py          # Guards für Parken/Einfahren und die öffentliche API
-        ├── au3_tray_rule.py            # Guard: Jeder Tray-Eintrag erreicht das Programm (OnEvent-Modus)
-        ├── au3_static_analyzer.py      # CLI des statischen Analyzers
-        ├── display_env_model.py        # Referenzmodell von DPI-Awareness und Layout-Wechseln
-        ├── geometry_model.py           # Referenzmodell der Koordinaten-Mathematik
-        ├── visual_layout_model.py      # Referenzmodell des Visualizer-Layouts
-        ├── test_display_env.py         # Tests des DPI-Referenzmodells
-        ├── test_geometry.py            # DEVMODE-/Slide-Geometrie-Tests
-        ├── test_geometry_model.py      # Tests des Referenzmodells
-        ├── test_slide_lifecycle.py     # Parken/Einfahren im Referenzmodell
-        ├── test_source_guards.py       # Quell-Guards (Regression-Guards der AutoIt-Quellen)
-        ├── test_analyzer_rules.py      # Selbsttests der Analyzer-Regeln
-        ├── test_facade_guards.py       # Selbsttests der Parken/API-Guards
-        ├── test_tray_guard.py          # Selbsttests der Tray-Regel, Tray-Wiring der Quellen
-        ├── test_visual_layout_model.py # Tests des Visualizer-Layout-Modells
-        └── test_visualizer_guards.py   # Quell-Guards des Visualizers (ein Layout für Zeichnen und Klick)
+    └── tools/                          # Parser, Regeln und Referenzmodelle, ihre Tests (siehe docs/QUALITY_GATE.md)
 ```
 
 ## ✅ Status: PRODUCTION READY
@@ -382,7 +360,7 @@ AutoIt-GUI-Slider-MultiMonitor/
 **Version**: 2.1  
 **Empfohlener Modus**: Continuous  
 **Getestet mit**: Windows 10/11, Multi-Monitor-Setups  
-**Performance**: < 1% CPU, ~15MB RAM
+**Performance** (kompilierte App, auf dem Gate-Rechner mit drei Monitoren gemessen): in Ruhe 0 bis 0,2 % eines Kerns - Prozessortime über zehn Sekunden; vor dem Frame-Schlüssel 5 bis 7 %. Ein Frame des Visualizers: 9 bis 20 ms bei Faktor 1, 18 ms bei Faktor 2. Gemessen vom Smoke der kompilierten App ([docs/QUALITY_GATE.md](docs/QUALITY_GATE.md))
 
 ## 🧪 Testen & Build
 
@@ -393,6 +371,11 @@ Voraussetzung: Python 3.10+ — sonst nichts. Kein Netzwerk, kein Windows nötig
 ```bash
 python tests/run_checks.py
 ```
+
+AutoIt läuft nur unter Windows. Die Fehlerklassen, die dieses Projekt wirklich
+getroffen hat - negative Monitor-Koordinaten, Off-by-one in der Clamp-Logik,
+nicht freigegebene GDI+-Handles, fehlendes UTF-8-BOM -, sind rein geometrisch
+oder strukturell; die Suite prüft sie deterministisch und ohne Hardware.
 
 ### Komplett-Gate (Windows + AutoIt)
 
@@ -408,12 +391,13 @@ Es prüft nacheinander:
 2. **Offline-Checks** - die deterministische Suite aus `tests/run_checks.py`
 3. **Syntax** - Au3Check im Strict-Modus über alle `.au3`-Dateien
 4. **Build** - `src/main.au3` wird mit Aut2Exe für x86 und x64 kompiliert (ohne UPX)
-5. **Tests** - alle Skripte unter `tests/`; dabei geöffnete Fenster werden automatisch geschlossen
+5. **Tests** - die elf Skripte unter `tests/` (Liste in [docs/QUALITY_GATE.md](docs/QUALITY_GATE.md)); dabei geöffnete Fenster werden automatisch geschlossen
 
-Bei Erfolg endet der Lauf mit `Gate PASSED: 5/5 check(s) passed.` Liegt AutoIt nicht im
-Standardinstallationspfad, wird das Verzeichnis per `--autoit-dir` oder über die
-Umgebungsvariable `AUTOIT_DIR` angegeben. Die Logdateien der Tests landen in `logs/` und
-`tests/logs/` (gitignored). Verifiziert mit AutoIt 3.3.16.1 und 3.3.18.0 unter Windows 11.
+Bei Erfolg endet der Lauf mit `Gate PASSED: 5/5 check(s) passed.` Fehlt AutoIt, zählen Au3Check,
+Build und Tests als fehlgeschlagen. Liegt AutoIt nicht im Standardinstallationspfad, wird das
+Verzeichnis per `--autoit-dir` oder über die Umgebungsvariable `AUTOIT_DIR` angegeben. Die
+Logdateien der Tests landen in `logs/` und `tests/logs/` (gitignored). Verifiziert mit AutoIt
+3.3.16.1 und 3.3.18.0 unter Windows 11.
 
 Einzelne Tests starten Sie direkt, z. B. `tests\test_monitor_detection.au3`. Die ausführbare
 Datei erstellen Sie mit:
@@ -435,7 +419,9 @@ Aut2exe.exe /in src\main.au3 /out GUI-Slider.exe /nopack
 | `tests/tools/test_visual_layout_model.py` | Referenzmodell des Visualizer-Layouts: ein gemeinsamer Faktor für alle Monitore, die echte Anordnung des Desktops, Hit-Test in Lücken, Marker des Fensters |
 | `tests/tools/test_visualizer_guards.py` | Quell-Guards des Visualizers: ein Layout für Zeichnen und Hit-Test, die echte Anordnung des Desktops, DPI nur als Beschriftung, Schriften in Pixeln, Fenster und Zeichnung im selben Maß, Marker innerhalb seines Monitors, Nummer weicht dem Marker |
 | `tests/tools/test_tray_guard.py` | Selbsttests der Tray-Regel `TRAY001`: Tray-Einträge ohne OnEvent-Modus und ohne `TrayGetMsg()` werden gemeldet; die App und ihr Beispiel setzen den Modus, "Beenden" beendet wie das Schließen des Fensters |
-| `AU3Check` | Nur wenn AutoIt installiert ist; wird sonst automatisch übersprungen |
+| `AU3Check` | Erster Schritt der Offline-Suite, nur wenn AutoIt installiert ist; fehlt es, wird der Schritt übersprungen. Im Komplett-Gate ist Au3Check Pflicht |
+| `tests/tools/test_file_rules.py` | Selbsttests der Datei-Regeln `SYM004` und `VAR002`: Was Au3Check sieht, wenn es eine Datei allein prüft - eine Funktion aus einem nicht eingebundenen Modul, ein Global hinter seiner Verwendung |
+| `tests/tools/test_frame_rule.py` | Selbsttests der Frame-Regeln `FRAME001` und `FRAME002`: Der Schlüssel eines Frames nennt jeden Eingang des Zeichnens |
 
 Exit-Code 0 = alle Checks grün.
 
@@ -443,27 +429,23 @@ Die Suite läuft in CI bei jedem Pull Request und bei Pushes auf `main`
 (Workflow `Offline Checks`); der Zero-Leak-Check läuft separat im Workflow
 `Public Hygiene Gate`.
 
-### Interaktive Tests (Windows + AutoIt)
+### Testskripte unter `tests/`
+
+Alle elf Skripte laufen im Komplett-Gate und enden von selbst; die beiden, die
+Fenster oder Dialoge offen lassen (`test_auto_slide.au3`,
+`test_monitor_debug.au3`), bekommt das Gate nach drei bzw. einer Sekunde zu. Ein
+Skript direkt starten:
 
 ```bash
 tests\test_monitor_detection.au3   # Monitor-Erkennung auf echter Hardware
-tests\test_monitor_debug.au3       # Vergleich der Erkennungsmethoden
-tests\test_auto_slide.au3          # Auto-Slide-Verhalten
-tests\test_dpi_scaling.au3         # Monitor-DPI und Geometrie des Visualizers
-tests\test_slide_geometry.au3       # Park-/Einfahr-Geometrie, ohne Fenster
-tests\test_slide_lifecycle.au3      # Parken und Einfahren mit einem echten Fenster
-tests\test_slider_facade.au3        # Die öffentliche _SliderSystem_*-API
+tests\test_slide_lifecycle.au3     # Parken und Einfahren mit einem echten Fenster
 ```
 
-`test_slide_geometry.au3`, `test_dpi_scaling.au3`, `test_slide_lifecycle.au3`
-und `test_slider_facade.au3` enden von selbst (Exit-Code 0, sonst 1 mit einer
-`[ERROR]`-Zeile) und gehören zum Komplett-Gate. `test_slide_geometry.au3`
-braucht keinen Desktop: Es schreibt die Monitor-Layouts direkt in
-`$g_aMonitors`. `test_dpi_scaling.au3` öffnet kein Fenster: Es liest die
-Monitore, vergleicht die DPI des Moduls mit der API und rechnet das Layout des
-Visualizers nach. Die beiden anderen fahren ein echtes Fenster und brauchen
-eine interaktive Sitzung; was die Sitzung nicht kann (minimieren, eine
-Monitor-Naht), melden sie mit `[SKIP]`.
+`test_slide_geometry.au3` schreibt die Monitor-Layouts direkt in `$g_aMonitors`
+und braucht keinen Desktop, `test_dpi_scaling.au3` öffnet kein Fenster. Die
+Tests mit einem echten Fenster brauchen eine interaktive Sitzung; was die
+Sitzung nicht kann (minimieren, eine Monitor-Naht), melden sie mit `[SKIP]`.
+Welches Skript was prüft, steht in [docs/QUALITY_GATE.md](docs/QUALITY_GATE.md).
 
 ### Visueller Proof des Visualizers
 
@@ -479,13 +461,22 @@ nach `tests/output/proof/`. Der `render`-Lauf gehört zum Komplett-Gate und
 liefert auf jedem Rechner dieselben Bilder. Ein Lauf, in dem eine Prüfung
 nicht stimmt, endet mit Exit-Code 1 und einer `[FAIL]`-Zeile.
 
-### Warum Offline-Tests?
+Der `live`-Lauf misst zusätzlich die Fenster der App - die Texte des
+Konfigurationsdialogs und des Hauptfensters -, das Neuzeichnen auf Anforderung
+von Windows, nach einem Frame und mitten in einem, und die Ruhe: 20 Updates, die
+nichts ändern, zeichnen keinen Frame. Er gehört nicht zum Komplett-Gate, sondern
+zum Gate als Job.
 
-AutoIt ruft WinAPI auf und ist ohne Windows nicht ausführbar. Die kritischen
-Fehlerklassen dieses Projekts sind aber rein geometrisch bzw. strukturell:
-negative Monitor-Koordinaten, Off-by-one in der Clamp-Logik, nicht
-freigegebene GDI+-Handles, fehlendes UTF-8-BOM. Genau diese prüft die Suite
-deterministisch und ohne Hardware.
+### Das Gate als Job
+
+`powershell -ExecutionPolicy Bypass -File scripts\gate_job.ps1 -Branch <branch>`
+läuft auf einem frischen Klon des Branches: das Komplett-Gate, der Proof auch
+`live` auf dem echten Desk, der Smoke der kompilierten App (x64 und x86) und
+neun absichtlich eingebaute Fehler, von denen jeder die Prüfung finden muss, die
+dafür zuständig ist. Die Bilder des Laufs werden nur bei strengem Grün auf
+denselben Branch gepusht. Der Lauf endet immer mit Exit-Code 0 und einer
+`FINAL:`-Zeile - ob er bestanden hat, sagt nur diese Zeile. Ablauf, Bedingungen
+und die neun Rot-Läufe: [docs/QUALITY_GATE.md](docs/QUALITY_GATE.md).
 
 ## 🤝 Beitragen
 

@@ -144,3 +144,10 @@ abdeckt.
   `python scripts/check_public_hygiene.py` mit 0 Fundstellen,
   `python scripts/run_checks.py` (Windows mit AutoIt) mit
   `Gate PASSED: 5/5 check(s) passed.`
+- Dazu das Gate als Job (Windows mit AutoIt und Python):
+  `powershell -ExecutionPolicy Bypass -File scripts\gate_job.ps1 -Branch <branch>`
+  endet mit einer `FINAL:`-Zeile, in der `gate PASSED 5/5` steht, `render` und
+  `live` auf `green`, Build und Smoke für x64 und x86 auf `green`, jeder der
+  neun Rot-Läufe auf `right reason` und `restored 0`. Die Proof-Bilder pusht
+  es nur auf einen Branch `fleet/*`. Was die Läufe prüfen, steht in
+  [QUALITY_GATE.md](QUALITY_GATE.md).
