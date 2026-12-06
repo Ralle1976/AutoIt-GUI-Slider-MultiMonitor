@@ -8,6 +8,7 @@ Umsetzung und die Kriterien für das Go.
 | --- | --- |
 | Audit-Stand | `c23908b` – Wave 2 (`_SliderSystem_*`-Fassade, `SYM003`, Windows-Gate 5/5) |
 | Audit-Datum | 2026-12-06 |
+| Umsetzungsstand | `48af386` – Wave 3 (Park-Lebenszyklus, eine öffentliche API, Korrektur E7 und E8); Windows-Gate 5/5 |
 | Bezug | [README.md](../README.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [ACCEPTANCE_TESTS.md](ACCEPTANCE_TESTS.md) |
 
 ## 1. Zielbild
@@ -121,6 +122,58 @@ vorhandenen Code:
 - Im Dialog blieb nach gescheitertem Öffnen das Visualizer-Flag gesetzt.
   Jetzt folgt das Flag dem Zustand des Fensters.
 
+**E7 - Der DPI-Fallback las eine Zeile hinter dem Array-Ende**
+
+- Befund: `_CalculateMonitorScaling()` prüfte die Grenze des Details-Arrays
+  mit `>=`. Die Erkennung füllt das Array nur im erweiterten Pfad; der
+  Normalpfad (Basis-Methode) lässt es bei seiner Zeile 0.
+- Folge: Für Monitor 1 war die Bedingung wahr, der Zugriff auf Zeile 1
+  beendete den Prozess mit einem Laufzeitfehler - überall, wo die
+  Skalierung berechnet wird: beim Öffnen des Visualizers und bei jedem
+  Layout-Wechsel.
+- Auslöser (gemessen): Das Windows-Gate, erster Lauf - zwei der sieben
+  Testskripte brachen ab. Kein Offline-Check kann einen Laufzeitabbruch
+  zeigen. Eingeführt mit der Härtung `b3bb9e3` auf dem Konsolidierungszweig,
+  nie auf `main`.
+- Behebung: Streng hinter dem letzten Index, dazu die zweite Dimension
+  prüfen - wie in `MonitorDetection.au3`.
+- Nachweis: Quell-Guard (strict bounds) in `test_source_guards.py`;
+  Windows-Gate auf `6878108`: 5/5, 7/7 Testskripte.
+
+**E8 - Die DPI-Abfrage lieferte immer 0, der Visualizer zeichnete verzerrt**
+
+- Befund: `_GetMonitorDpi()` übergab die Ausgabeparameter von
+  `GetDpiForMonitor` als Variablen. AutoIt schreibt einen Ausgabeparameter
+  nicht in die übergebene Variable zurück - der Wert steht nur im
+  Rückgabe-Array. Gelesen wurde für jeden Monitor 0.
+- Folge: Der Absturz aus E7 saß in genau diesem Fallback - er lief für
+  jeden Monitor, weil die Abfrage nie etwas lieferte. Die Skalierung wurde
+  geraten, aus der Auflösung (2560x1440 galt als "150 %"), und der
+  Visualizer multiplizierte die Rechtecke mit diesem Faktor. In einem
+  per-monitor-aware Prozess sind die Rechtecke aber schon physisch: Jeder
+  skalierte Monitor wurde um genau seinen Skalierungsfaktor zu groß
+  gezeichnet. Die Roadmap beschrieb gleichwohl "read instead of guessed".
+- Nachweis (gemessen, Drei-Monitor-Setup mit 100 %, 150 % und 200 %): Mit
+  den Quellen vor der Korrektur fällt `tests/test_dpi_scaling.au3` mit 4 von
+  9 Checks durch - DPI 0, Monitor 2 und 3 in anderem Maßstab. Mit den
+  korrigierten besteht er 12 von 12. Die Offline-Checks sahen den Fehler
+  nicht: keine Regel, kein Guard.
+- Behebung: Wert aus dem Rückgabe-Array (`$aDpi[3]`), dazu das HRESULT der
+  Funktion prüfen. `_GetMonitorDrawScale()` zeichnet im per-monitor-Modus
+  mit Faktor 1 und sonst mit dem Skalierungsfaktor, den der Prozess sieht -
+  Geometrie, Beschriftung und Treffer-Test nutzen denselben.
+- Härtung: Analyzer-Regel `DLL001` (keine Variable als Ausgabeparameter von
+  `DllCall`), Quell-Guards, Referenzmodell (`reported_dpi`, `draw_scale`),
+  `tests/test_dpi_scaling.au3` im Komplett-Gate.
+- Grenzen (bewusst): Ohne `Shcore.dll` (vor Windows 8.1) meldet die
+  Schnittstelle nichts; dann rät die Auflösungs-Heuristik weiter. In einem
+  system-aware Prozess liefert sie für jeden Monitor die System-DPI - die
+  Beschriftung stimmt dort nur für Monitore mit der System-Skalierung, die
+  Proportionen bleiben. Laut Microsoft-Dokumentation ist sie nicht selbst
+  DPI-fähig; im per-monitor-Modus hängt deshalb nur die Beschriftung von
+  ihr, nicht die Geometrie. Beide Fehler lebten nur im
+  Konsolidierungszweig - `main` hat kein DPI-Modul.
+
 ### 4.2 Zweitmeinung zur Umsetzung
 
 | Einwand | Entscheidung |
@@ -144,8 +197,13 @@ vorhandenen Code:
 | A5 | Links/Rechts-Navigation läuft über ein nach X sortiertes Mapping, oben/unten über `_HasAdjacentMonitor()` | Frühe Architektur-Entscheidung; Verhalten ist dokumentiert |
 | A6 | `_UpdateVisualization()` setzt den aktiven Monitor anhand der Fenstermitte - nur bei offenem Visualizer | Durch das gespeicherte Parkziel ohne Folge fürs Einfahren |
 | A7 | Die Fensternachrichten des Visualizers werden nicht abgemeldet | Ohne Folge, solange der Visualizer einmal pro Prozess läuft |
-| A8 | `tests/tools/test_source_guards.py` (484 Zeilen) liegt nahe am Limit | Aufteilung beim nächsten Anlass |
 | A9 | `_FastMoveToMonitor()`, `_SmartMoveToMonitor()`, `_AnimatedMoveToMonitor()` setzen den Parkzustand zurück, aber nicht `$g_bParkedPosValid` | Harmlos: das nächste Ausfahren überschreibt die gemerkte Position, weil das Fenster eingefahren ist |
+| A10 | `_RepositionMonitorsSequentially()` hängt die Monitore lückenlos in eine Reihe und übernimmt nur die Y-Position: Horizontale Lücken und übereinanderliegende Monitore zeigt der Visualizer nicht original | Aus dem Code gelesen, nicht am Bildschirm gemessen. Zeichnung und Treffer-Test nutzen dieselbe Geometrie, das Klickziel stimmt; die echte Anordnung ist eine eigene Änderung |
+
+Erledigt in dieser Welle: A8. Die Selbsttests der Analyzer-Regeln liegen
+jetzt in `test_analyzer_rules.py` (298 Zeilen), die Quell-Guards in
+`test_source_guards.py` (206 Zeilen) - ein reiner Verschiebe-Commit, jeder
+Teil für sich grün.
 
 ### 4.4 Bewusst in Kauf genommene Verhaltenswechsel
 
@@ -177,7 +235,11 @@ vorhandenen Code:
 | API | `_SlideWindow()` setzt `@error` auf jedem Ausstieg: 0 im Erfolgsfall, sonst `$ERR_SLIDE_FAILED`; die Fassade liefert nach Erfolg ebenfalls `@error` 0 |
 | Handling | `GUIControl.au3`: `_ShowGUI()` markiert die Rand-Position beim Start nicht als Parkzustand |
 | Offline-Tests | `geometry_model.py` (Parken, Einfahren, verloren-Regel), `test_slide_lifecycle.py`, `au3_slide_rules.py` (`REG010` bis `REG020`, `API001` bis `API007`), `test_facade_guards.py` |
-| AutoIt-Tests | `tests/assert.au3` (Harness), `tests/test_slide_geometry.au3`, `tests/test_slide_lifecycle.au3`, `tests/test_slider_facade.au3`; im Komplett-Gate: 7 Testskripte |
+| Offline-Tests | `au3_rules.py` (`DLL001`: keine Variable als `DllCall`-Ausgabeparameter), `display_env_model.py` (`reported_dpi`, `draw_scale`), Quell-Guards in `test_source_guards.py`; die Selbsttests der Analyzer-Regeln liegen in `test_analyzer_rules.py` (schließt A8) |
+| AutoIt-Tests | `tests/assert.au3` (Harness), `tests/test_slide_geometry.au3`, `tests/test_slide_lifecycle.au3`, `tests/test_slider_facade.au3`, `tests/test_dpi_scaling.au3` (liest die DPI direkt aus der API); im Komplett-Gate: 8 Testskripte |
+| Härtung | `VisualizationLayout.au3`, `DpiAwareness.au3`: Array-Grenzen strikt - keine Zeile hinter dem letzten Index (E7) |
+| Korrektur | `DpiAwareness.au3`: `_GetMonitorDpi()` liest die DPI aus dem Rückgabe-Array von `DllCall` (E8) |
+| Korrektur | `VisualizationLayout.au3`, `VisualizationDraw.au3`: `_GetMonitorDrawScale()` - im per-monitor-Modus wird physisch gezeichnet, sonst mit dem gesehenen Skalierungsfaktor (E8) |
 
 ## 6. Planungs-Reflexion
 
@@ -207,8 +269,18 @@ aufgeführt, statt sie mitzunehmen.
 
 **Advocatus Diaboli.**
 
-- "Das Windows-Gate lief auf diesem Stand noch nicht." Richtig - deshalb ist
-  es Go-Kriterium, nicht Behauptung.
+- "Das Windows-Gate lief auf diesem Stand noch nicht." Der erste Lauf war
+  rot: zwei der sieben Testskripte endeten mit dem Laufzeitfehler aus E7,
+  den kein Offline-Check zeigen kann. Nach der Korrektur ist das Gate auf
+  `6878108` grün gelaufen - siehe 7.
+- "Ein grünes Gate beweist noch keinen korrekten Visualizer." Richtig: E8
+  lief auf dem grünen Stand von `6878108` weiter mit. Der neue Test ist
+  gegen die Quellen davor rot (4 von 9 Checks) und auf `48af386` grün
+  (12 von 12).
+- "`GetDpiForMonitor` ist laut Microsoft-Dokumentation nicht DPI-fähig."
+  Bekannt: Im per-monitor-Modus hängt nur die Beschriftung von ihr, die
+  Geometrie nicht. Auf dem Prüf-Setup meldete sie die eingestellten
+  100 %, 150 % und 200 % richtig.
 - "Nutzer vermissen das automatische Einholen." Es gab keins, das funktionierte;
   die Rückholwege sind dokumentiert und getestet.
 - "Beim Abziehen des Monitors verschwindet das Fenster." Es gilt dann als
@@ -217,18 +289,23 @@ aufgeführt, statt sie mitzunehmen.
 
 ## 7. Go-/No-Go-Kriterien
 
-- [ ] `python tests/run_checks.py` - alle 8 Offline-Checks grün
-- [ ] `python scripts/check_public_hygiene.py` - 0 Fundstellen
-- [ ] Windows-Gate `python scripts/run_checks.py` - 5/5: Au3Check im
-      Strict-Modus, Build x86 und x64, 7/7 Testskripte
+- [x] `python tests/run_checks.py` - alle neun Schritte grün (ohne AutoIt
+      entfällt Au3Check)
+- [x] `python scripts/check_public_hygiene.py` - 0 Fundstellen
+- [x] Windows-Gate `python scripts/run_checks.py` - 5/5: Au3Check im
+      Strict-Modus, Build x86 und x64, 8/8 Testskripte (2026-12-06 auf
+      `48af386`: 28/28 Dateien clean, 0 Fundstellen)
+- [x] `tests/test_dpi_scaling.au3` - gegen die Quellen vor E8 rot
+      (`6878108`: 4 von 9 Checks), auf `48af386` grün (12 von 12)
 - [ ] Abnahmetests A1 bis A10 in [ACCEPTANCE_TESTS.md](ACCEPTANCE_TESTS.md)
       manuell bestanden
 - [ ] Verhaltenswechsel (4.4) und Altlasten (4.3) vom Produktleiter akzeptiert
 
 ## 8. Offene Posten für nächste Wellen
 
-- Aufteilung der vier Dateien über 500 Zeilen (A1) und von
-  `test_source_guards.py` (A8)
+- Aufteilung der vier Dateien über 500 Zeilen (A1)
+- Visualizer: Monitore an ihrer echten Position zeichnen (A10) - heute eine
+  lückenlose Reihe, nur die Y-Position ist die von Windows
 - Auflösung des doppelten Konfigurationssystems (A4) und Abgleich der
   Beispiel-INI
 - Entfernen des toten Codes (A3)

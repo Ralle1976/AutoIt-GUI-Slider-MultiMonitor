@@ -204,6 +204,16 @@ _InitDpiAwareness()   ; optional: setzt PER_MONITOR_AWARE_V2
 _SliderSystem_Init($hGUI)
 ```
 
+Die Skalierung je Monitor liest das Programm unter Windows 8.1 und neuer mit
+`GetDpiForMonitor`; fehlt die Schnittstelle, greift eine Heuristik über die
+Auflösung. Im Visualizer steht die Skalierung nur in der Beschriftung - die
+Rechtecke stehen im Verhältnis der Auflösungen. Zwei Grenzen sind bekannt: In
+einem system-aware Prozess meldet die Schnittstelle für jeden Monitor die
+System-DPI, die Beschriftung stimmt dort nur für Monitore mit der
+System-Skalierung. Und die Rechtecke erscheinen in einer lückenlosen Reihe:
+Reihenfolge und Höhenversatz stimmen, horizontale Lücken und
+übereinanderliegende Monitore werden nicht original dargestellt.
+
 ### Monitor-Änderungen zur Laufzeit
 
 Wird ein Monitor an- oder abgesteckt, verschoben oder in der Auflösung
@@ -249,7 +259,7 @@ Ein Host, der die UDF einbindet, holt ein geparktes Fenster mit
 
 ## 🎨 Windows 11 Style Visualizer
 
-- **Real-time Monitor-Darstellung** mit korrekten Positionen
+- **Real-time Monitor-Darstellung** in der Reihenfolge der Monitore, mit ihrem Höhenversatz
 - **GUI-Status-Visualisierung** (Orange=ausgefahren, Grün=eingefahren)
 - **Interaktive Steuerung** (Klick auf Monitor wechselt dorthin)
 - **Info-Button** für System-Informationen
@@ -299,6 +309,7 @@ AutoIt-GUI-Slider-MultiMonitor/
     ├── run_checks.py                   # Führt alle Offline-Checks aus
     ├── debug_monitors.au3              # Monitor-Debug-Tool
     ├── test_auto_slide.au3             # Auto-Slide-Test (öffnet Test-GUI)
+    ├── test_dpi_scaling.au3            # Monitor-DPI und Geometrie des Visualizers
     ├── test_monitor_debug.au3          # Monitor-Details (öffnet Dialoge)
     ├── test_monitor_detection.au3      # Monitor-Tests
     ├── test_slide_geometry.au3         # Park-/Einfahr-Geometrie mit eingespeisten Monitor-Layouts
@@ -317,7 +328,8 @@ AutoIt-GUI-Slider-MultiMonitor/
         ├── test_geometry.py            # DEVMODE-/Slide-Geometrie-Tests
         ├── test_geometry_model.py      # Tests des Referenzmodells
         ├── test_slide_lifecycle.py     # Parken/Einfahren im Referenzmodell
-        ├── test_source_guards.py       # Quell-Guards + Analyzer-Selbsttests
+        ├── test_source_guards.py       # Quell-Guards (Regression-Guards der AutoIt-Quellen)
+        ├── test_analyzer_rules.py       # Selbsttests der Analyzer-Regeln
         └── test_facade_guards.py       # Selbsttests der Parken/API-Guards
 ```
 
@@ -371,7 +383,9 @@ Aut2exe.exe /in src\main.au3 /out GUI-Slider.exe /nopack
 | `tests/tools/au3_static_analyzer.py` | UTF-8-BOM-Pflicht, Include-Auflösung, `#include-once`, Block-Balance, doppelte/undefinierte Funktionen, nicht deklarierte Variablen, DllCall-Out-Parameter, GDI+-Dispose-Bilanz, Secret-/PII-Muster, Build-Artefakte |
 | `tests/tools/test_geometry.py` | DEVMODEW-Layout (220 Bytes, Offset 76, signierte `dmPosition`), Slide-Out-Geometrie |
 | `tests/tools/test_geometry_model.py` | Hit-Test, Nachbar-Erkennung, virtuelle Desktop-Grenzen, Monitor-Reihenfolge, Clamping — auch für Layouts mit negativen X/Y-Koordinaten |
-| `tests/tools/test_source_guards.py` | Quell-Guards (Monitor-Index-Bounds, DPI-Out-Parameter, sichtbarer Rand) und Selbsttests der Analyzer-Regeln |
+| `tests/tools/test_display_env.py` | Referenzmodell zu DPI-Awareness und Layout-Wechseln: Layout-Signatur, Neuzuordnung des aktiven Monitors, Koordinatenraum eines DPI-unaware Prozesses, gemeldete DPI und Zeichnungsfaktor je Awareness |
+| `tests/tools/test_source_guards.py` | Quell-Guards: Die AutoIt-Quellen halten die Regeln, auf die das Modell baut (Monitor-Index-Bounds, DPI aus dem `DllCall`-Ergebnis, Zeichnungsfaktor des Visualizers, sichtbarer Rand) |
+| `tests/tools/test_analyzer_rules.py` | Selbsttests der Analyzer-Regeln: Jede Regel meldet eine synthetische Verletzung, korrekten Code nicht |
 | `tests/tools/test_slide_lifecycle.py` | Parkziel, Einfahr-Position und verloren-Regel im Referenzmodell – auch für L-förmige und gestufte Desktops und Fenster über einer Monitor-Naht |
 | `tests/tools/test_facade_guards.py` | Selbsttests der Guards für Parken/Einfahren und die öffentliche API (eine Implementierung, README-Abgleich in beide Richtungen) |
 | `AU3Check` | Nur wenn AutoIt installiert ist; wird sonst automatisch übersprungen |
@@ -388,15 +402,19 @@ Die Suite läuft in CI bei jedem Pull Request und bei Pushes auf `main`
 tests\test_monitor_detection.au3   # Monitor-Erkennung auf echter Hardware
 tests\test_monitor_debug.au3       # Vergleich der Erkennungsmethoden
 tests\test_auto_slide.au3          # Auto-Slide-Verhalten
+tests\test_dpi_scaling.au3         # Monitor-DPI und Geometrie des Visualizers
 tests\test_slide_geometry.au3       # Park-/Einfahr-Geometrie, ohne Fenster
 tests\test_slide_lifecycle.au3      # Parken und Einfahren mit einem echten Fenster
 tests\test_slider_facade.au3        # Die öffentliche _SliderSystem_*-API
 ```
 
-Die drei neuen Skripte enden von selbst (Exit-Code 0, sonst 1 mit einer
+`test_slide_geometry.au3`, `test_dpi_scaling.au3`, `test_slide_lifecycle.au3`
+und `test_slider_facade.au3` enden von selbst (Exit-Code 0, sonst 1 mit einer
 `[ERROR]`-Zeile) und gehören zum Komplett-Gate. `test_slide_geometry.au3`
 braucht keinen Desktop: Es schreibt die Monitor-Layouts direkt in
-`$g_aMonitors`. Die beiden anderen fahren ein echtes Fenster und brauchen
+`$g_aMonitors`. `test_dpi_scaling.au3` öffnet kein Fenster: Es liest die
+Monitore, vergleicht die DPI des Moduls mit der API und rechnet das Layout des
+Visualizers nach. Die beiden anderen fahren ein echtes Fenster und brauchen
 eine interaktive Sitzung; was die Sitzung nicht kann (minimieren, eine
 Monitor-Naht), melden sie mit `[SKIP]`.
 

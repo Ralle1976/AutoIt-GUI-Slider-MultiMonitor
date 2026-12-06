@@ -144,7 +144,6 @@ class SourceGuardTests(unittest.TestCase):
             self.assertIn("_GetMonitorDrawScale(", text)
             self.assertNotRegex(text, r"\$g_aMonitors\[\w+\]\[[01]\] \* \$g_aMonitorScaling")
 
-
     def test_visible_edge_has_a_single_source_of_truth(self):
         global_vars = read_source(ROOT / "src/includes/GlobalVars.au3")
         self.assertIn("$g_iVisibleEdgePixels = 8", global_vars)

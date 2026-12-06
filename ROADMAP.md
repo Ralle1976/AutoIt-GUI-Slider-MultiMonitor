@@ -11,7 +11,8 @@
 
 ## Near-Term Priorities
 
-- Public-main consolidation: Windows gate 5/5 on the consolidated stand, manual acceptance tests A1 to A11
+- Public-main consolidation: the Windows gate is green on the consolidated stand; manual acceptance tests A1 to A11 and the sign-off of the behaviour changes in `docs/SPEC_WALL.md` are open
+- Visualizer: draw the monitors at their real positions - today they are placed in one gapless row that keeps only the vertical offset (A10 in `docs/SPEC_WALL.md`)
 - Split the four files over the 500-line budget: `GUIControl.au3`, `MonitorDetection.au3`, `AutoSlideMode.au3`, `examples/simple-example-onevent.au3`
 - Resolve the second configuration system: `src/includes/Settings.au3` is not included anywhere and reads other sections than `ConfigManager.au3` and the example INI
 - Remove the dead code `_CorrectMonitorPositions()` in `MonitorDetection.au3`
@@ -31,7 +32,14 @@
   guards cover the same rules offline
 - Mixed-DPI hardening: the process declares its DPI awareness (`DpiAwareness.au3`),
   the monitor rectangles are converted into the coordinate space of the window
-  APIs, and the per-monitor DPI is read instead of guessed
+  APIs, and the per-monitor DPI is read from the API - the visualizer scales
+  the labels only and draws every monitor by one common factor; guarded by the
+  analyzer rule `DLL001`, the source guards, the reference model and
+  `tests/test_dpi_scaling.au3` (red on the sources before the fix, green after)
+- DPI fallback crash fixed: the scaling no longer reads a row behind the end of
+  the details array (found by the Windows gate, invisible to the offline suite)
+- The self-tests of the analyzer rules moved from the source guards into
+  `tests/tools/test_analyzer_rules.py`; both files stay under 300 lines
 - Runtime monitor changes: a monitor that is plugged in, unplugged or
   rearranged is detected (`MonitorChange.au3`), the active monitor is
   re-assigned and the visualizer is refreshed

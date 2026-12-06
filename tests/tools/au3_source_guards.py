@@ -2,7 +2,8 @@
 """Source guards of the offline AutoIt static analyzer.
 
 Regression guards for known defect classes (monitor bounds, DPI out-params,
-visible edge), plus analyzer self-tests live in test_source_guards.py.
+visible edge). The guards over the real sources live in test_source_guards.py,
+the self-tests of the analyzer rules in test_analyzer_rules.py.
 Split from au3_rules.py to keep each rules module under the file-size budget.
 """
 

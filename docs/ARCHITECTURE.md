@@ -82,7 +82,13 @@ Lebenszyklus unabhängig testbar bleiben:
 
 - **VisualizationLayout.au3** – Geometrie
   - `_CalculateScale()`, `_CalculateMonitorScaling()`: Skalierung/DPI
-  - `_BuildVisualLayout()`: EIN Layout für Zeichnen **und** Hit-Test
+  - `_GetMonitorDrawScale()`: Faktor zwischen Monitor-Rechteck und gezeichneter
+    Größe - im per-monitor-Modus 1,0 (die Rechtecke sind schon physisch), sonst
+    der Skalierungsfaktor, den der Prozess sieht. Geometrie, Beschriftung und
+    Treffer-Test nutzen denselben.
+  - `_BuildVisualLayout()`: EIN Layout für Zeichnen **und** Hit-Test - die
+    Monitore in einer lückenlosen Reihe, nach X sortiert, mit der Y-Position
+    aus Windows
   - `_GetMonitorAtVisualizerPoint()`: Klick-Zuordnung
   - `_GetMonitorHandle()`: HMONITOR für `GetDpiForMonitor`
 - **VisualizationDraw.au3** – GDI+

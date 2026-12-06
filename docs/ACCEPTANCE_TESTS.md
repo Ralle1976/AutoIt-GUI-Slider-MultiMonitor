@@ -15,6 +15,7 @@ abdeckt.
 - Logdatei: `logs\gui-slider.log` neben dem gestarteten Skript.
 - "Freie Kante" bedeutet: In dieser Richtung liegt kein weiterer Monitor.
 - Für A6 zwei Monitore, der zweite rechts vom primären.
+- Für A10 mindestens ein Monitor mit anderer Skalierung als 100 %.
 
 ## A1 - Parken bleibt liegen
 
@@ -125,11 +126,17 @@ abdeckt.
 
 - Schritte: `_SliderSystem_ShowConfig()` aufrufen. Monitor, Status,
   Position, Modus und die Liste der Monitore prüfen. "Visualizer Ein/Aus"
-  zweimal drücken, dann "Schliessen".
+  einmal drücken und die Beschriftung jedes Monitors im Visualizer mit der
+  Einstellung in Windows vergleichen. Noch einmal drücken, dann
+  "Schliessen".
 - Erwartung: Der Dialog zeigt die Monitor-Nummern unverändert gegenüber dem
   Zustand vor dem Öffnen. Der Visualizer öffnet und schließt sich. Der
-  Aufruf kehrt mit `True` zurück.
-- Automatisierung: `tests\test_slider_facade.au3` (config dialog).
+  Aufruf kehrt mit `True` zurück. Die Beschriftung jedes Monitors nennt die
+  in Windows eingestellte Skalierung. Kein Monitor ist allein wegen seiner
+  Skalierung größer gezeichnet.
+- Automatisierung: `tests\test_slider_facade.au3` (config dialog); die
+  Skalierung und die Geometrie des Visualizers prüft
+  `tests\test_dpi_scaling.au3`.
 
 ## A11 - Gates
 
