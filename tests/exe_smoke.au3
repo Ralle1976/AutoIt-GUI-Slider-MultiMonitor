@@ -28,7 +28,8 @@ visualizer still drew at every update, a gate measured it at 5 to 7. The
 line shows how the time spread over five slices and whether the cursor of
 the machine moved: a cursor that crosses the map makes the visualizer draw,
 and that is the cost of an input, not of the rest. Over the limit with a
-cursor that moved, the smoke measures again, three times at the most.
+cursor that moved, the smoke measures again, three times at the most; the
+last measurement counts, whatever moved.
 
  Both clicks on the right button go the same way (smoke_click.au3).
 
@@ -70,6 +71,7 @@ Global Const $SMOKE_IDLE_MS = 10000             ; the time the app is left alone
 Global Const $SMOKE_IDLE_SLICES = 5             ; the time goes in as many parts, so the line shows how it spread
 Global Const $SMOKE_IDLE_MAX = 2                ; per cent of one core the app may cost at rest
 Global Const $SMOKE_IDLE_TRIES = 3              ; measurements while the cursor keeps moving over the limit
+Global Const $SMOKE_IDLE_DRIFT = 3              ; pixel a cursor may wander in a measurement that still counts
 Global Const $SMOKE_HOTKEYS[7] = ["SlideLeft", "SlideRight", "SlideUp", "SlideDown", _
                                   "ToggleSlide", "CenterWindow", "RecoverWindow"]
 
@@ -98,11 +100,22 @@ Func _SmokeRemoveSettings($sPath)
     DirRemove(StringLeft($sPath, StringInStr($sPath, "\", 0, -1) - 1))
 EndFunc
 
+; True when the cursor of the machine left its place between two samples:
+; by more than the few pixel a resting pointer may report on its own.
+Func _SmokeCursorMoved($aStart, $aEnd)
+    Return Abs($aEnd[0] - $aStart[0]) > $SMOKE_IDLE_DRIFT Or Abs($aEnd[1] - $aStart[1]) > $SMOKE_IDLE_DRIFT
+EndFunc
+
 ; The app costs at most $iMaxShare per cent of one core while nothing moves.
 ; An app that only waits for its keys and its mouse stays clearly below.
+; The line shows how the time spread over the slices and how far the cursor
+; of the machine moved: a cursor that crosses the map makes the visualizer
+; draw, and that is the cost of an input, not of the rest. A measurement
+; over the limit with a moved cursor does not count and is taken again,
+; $SMOKE_IDLE_TRIES at the most - the last one counts, whatever moved.
 Func _SmokeIdleCheck($iPid, $iMaxShare)
     Local $sName = "the app at rest costs at most " & $iMaxShare & " % of one core"
-    Local $iUsed = -1, $iWall = 0, $iShare = 0, $bMoved = False
+    Local $iUsed = -1, $iWall = 0, $iShare = 0, $bCounted = False, $sAgain = ""
     Local $aSlices[0], $aStart[2], $aEnd[2], $sSlices = "", $i = 0, $iTry = 0
 
     For $iTry = 1 To $SMOKE_IDLE_TRIES
@@ -112,23 +125,24 @@ Func _SmokeIdleCheck($iPid, $iMaxShare)
         If $iUsed < 0 Then ExitLoop
 
         $iShare = 100 * $iUsed / $iWall
-        $bMoved = $aStart[0] <> $aEnd[0] Or $aStart[1] <> $aEnd[1]
+        ; Under the limit a moved cursor costs nothing; over it, only a
+        ; measurement without input says what the rest costs
+        $bCounted = Not _SmokeCursorMoved($aStart, $aEnd) Or $iShare <= $iMaxShare Or $iTry = $SMOKE_IDLE_TRIES
+        $sAgain = ""
+        If Not $bCounted Then $sAgain = " - measured again"
         $sSlices = ""
         For $i = 0 To UBound($aSlices) - 1
             $sSlices &= $aSlices[$i] & " "
         Next
         ConsoleWrite("[info] idle: the app used " & $iUsed & " ms of processor time in " & Round($iWall) & _
                      " ms at rest, " & Round($iShare, 1) & " % of one core; in " & $SMOKE_IDLE_SLICES & _
-                     " slices: " & StringTrimRight($sSlices, 1) & "; the cursor moved: " & _SmokeYesNo($bMoved) & @CRLF)
-        ; Under the limit a moved cursor costs nothing; over it, only a
-        ; measurement without input says what the rest costs
-        If Not $bMoved Or $iShare <= $iMaxShare Then ExitLoop
+                     " slices: " & StringTrimRight($sSlices, 1) & "; the cursor moved by " & _
+                     Abs($aEnd[0] - $aStart[0]) & ", " & Abs($aEnd[1] - $aStart[1]) & " pixel" & $sAgain & @CRLF)
+        If $bCounted Then ExitLoop
     Next
 
     If $iUsed < 0 Then
         _TCheck(False, $sName & " (Windows did not tell the processor time)")
-    ElseIf $bMoved Then
-        ConsoleWrite("[SKIP] " & $sName & " - the cursor moved in each of the " & $SMOKE_IDLE_TRIES & " measurements" & @CRLF)
     Else
         _TCheck($iShare <= $iMaxShare, $sName)
     EndIf
