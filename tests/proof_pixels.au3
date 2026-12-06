@@ -154,6 +154,12 @@ Func _ProofCheckMarker($iMonitor, $sSide)
             $bFrame = $bFrame Or _ProofNear(_ProofPixel($iMidX, Int($aMarker[1]) + $i), $iFrame)
         EndIf
     Next
+    If Not $bFrame Then
+        ConsoleWrite("[pixel] marker " & $aMarker[0] & "," & $aMarker[1] & " " & $aMarker[2] & "x" & $aMarker[3] & _
+                     " on " & $aMonitor[0] & "," & $aMonitor[1] & " " & $aMonitor[2] & "x" & $aMonitor[3] & _
+                     ", the window at " & $aPos[0] & "," & $aPos[1] & " " & $aPos[2] & "x" & $aPos[3] & @CRLF)
+        _ProofDump($iMidX, Int($aMarker[1]))
+    EndIf
     _TCheck($bFrame, "the frame of the window is drawn on monitor " & $iMonitor)
 
     If $sSide = "" Then Return True
@@ -197,6 +203,13 @@ Func _ProofCheckJoin($iFirst, $iSecond, $bGap)
             _ProofSameEdge($aRects[$iSecond][0] + $aRects[$iSecond][2], $aRects[$iFirst][0]) Or _
             _ProofSameEdge($iFirstBottom, $aRects[$iSecond][1]) Or _
             _ProofSameEdge($aRects[$iSecond][1] + $aRects[$iSecond][3], $aRects[$iFirst][1])
+        If Not $bJoined Then
+            ; The desk data puts a gap where the check expects a shared edge
+            ConsoleWrite("[pixel] monitor " & $iFirst & ": " & $aRects[$iFirst][0] & "," & $aRects[$iFirst][1] & " " & _
+                         $aRects[$iFirst][2] & "x" & $aRects[$iFirst][3] & "   monitor " & $iSecond & ": " & _
+                         $aRects[$iSecond][0] & "," & $aRects[$iSecond][1] & " " & $aRects[$iSecond][2] & "x" & _
+                         $aRects[$iSecond][3] & @CRLF)
+        EndIf
         Return _TCheck($bJoined, "monitor " & $iSecond & " joins monitor " & $iFirst & " without a gap")
     EndIf
 

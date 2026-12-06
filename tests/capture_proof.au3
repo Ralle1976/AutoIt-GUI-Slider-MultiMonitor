@@ -40,7 +40,7 @@ Func _ProofRenderMode()
 
     ; A small monitor to the left of a wide one, no gap: the left one has the
     ; higher number, so its shadow falls on the wide one
-    Local $aFlatWest[8] = [2560, 1440, 2560, 0, 1920, 1080, 0, 0]
+    Local $aFlatWest[8] = [2560, 1440, 1920, 0, 1920, 1080, 0, 0]
     Local $aWest = _ProofDesk($aFlatWest)
 
     ; Twelve in a row: four rows of legend
@@ -83,7 +83,7 @@ Func _ProofRenderMode()
     _ProofCheckJoin(1, 2, False)
     _ProofCheckSeam(1, $POS_TOP)
 
-    _ProofRender("render-west-neighbour", $aWest, $aTwo, 1, 1200, 300, "")
+    _ProofRender("render-west-neighbour", $aWest, $aTwo, 1, 1920 + 700, 300, "")
     _ProofCheckJoin(1, 2, False)
     _ProofCheckSeam(1, $POS_LEFT)
 
