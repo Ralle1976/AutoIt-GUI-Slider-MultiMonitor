@@ -11,7 +11,9 @@
                             them again at a forced display scaling of 200 %
  capture_proof.au3 live     live: the real desk of this machine, the window
                             moved through the public _SliderSystem_* functions,
-                            and the configuration dialog of the facade
+                            and the windows of the app - the configuration
+                            dialog and the main window - measured while they
+                            belong to this script (proof_windows.au3)
 
  The images go to tests/output/proof/. Nothing but the windows of this
  script is drawn or read.
@@ -23,11 +25,7 @@
 #include "assert.au3"
 #include "proof_pixels.au3"
 #include "proof_text.au3"
-#include "control_text.au3"
-
-; Texts of the configuration dialog that do not fit; set by the timer
-; function that measures the dialog while it is open
-Global $g_iProofDialogMisfits = -1
+#include "proof_windows.au3"
 
 Func _ProofRenderMode()
     Local $aTwo[2] = [1.0, 1.0]
@@ -165,10 +163,25 @@ Func _ProofScaleMode($aSingle, $aOne, $aDesk, $aThree)
                   Int(($aRects[3][1] + $aRects[3][3] / 2) * $g_fVisFactor))
     _TCheck($g_iHoveredMonitor = 0, "scale 2: the gap between monitor 3 and monitor 1 hovers nothing")
 
+    ; A click on another monitor brings the window there, in pixels of the
+    ; window. Only the number of the monitor used to change; the update read
+    ; the monitor of the window back, and the click changed nothing.
     Local $iX = Int(($aRects[3][0] + $aRects[3][2] / 2) * $g_fVisFactor)
     Local $iY = Int(($aRects[3][1] + $aRects[3][3] / 2) * $g_fVisFactor)
     _OnVisualizerClick($g_hVisualizerGUI, 0, 0, BitOR($iX, BitShift($iY, -16)))
     _TCheck($g_iCurrentScreenNumber = 3, "scale 2: a click on monitor 3 makes it the current monitor")
+    Local $bOnMonitor = False
+    Local $aMain = WinGetPos($g_hMainGUI)
+    If IsArray($aMain) Then
+        $iX = Int($aMain[0] + $aMain[2] / 2)
+        $iY = Int($aMain[1] + $aMain[3] / 2)
+        $bOnMonitor = ($iX >= $g_aMonitors[3][2] And $iX < $g_aMonitors[3][2] + $g_aMonitors[3][0] And _
+                       $iY >= $g_aMonitors[3][3] And $iY < $g_aMonitors[3][3] + $g_aMonitors[3][1])
+    Else
+        ConsoleWrite("[info] the stand-in window has no position" & @CRLF)
+    EndIf
+    _TCheck($bOnMonitor, "scale 2: the click brought the window to monitor 3")
+    _ProofSave("render2x-click")
     _ProofFrameInfo("scale 2")
 EndFunc
 
@@ -192,37 +205,6 @@ Func _ProofFrameInfo($sTag)
         _DrawVisualization()
     Next
     ConsoleWrite("[info] " & $sTag & ": " & Round(TimerDiff($iTimer) / 20, 1) & " ms per frame at factor " & $g_fVisFactor & @CRLF)
-EndFunc
-
-; Measures the configuration dialog and closes it. The dialog runs a
-; message loop of its own, so this runs from a timer - and only on a dialog
-; of this process: a dialog of the user's own copy of the app stays open.
-Func _ProofCloseConfig()
-    Local $hConfig = 0
-    Local $aList = WinList("Slider System Konfiguration")
-    For $i = 1 To $aList[0][0]
-        If WinGetProcess($aList[$i][1]) = @AutoItPID Then $hConfig = $aList[$i][1]
-    Next
-    If $hConfig = 0 Then Return
-
-    AdlibUnregister("_ProofCloseConfig")
-    Local $iTallest = 0
-    $g_iProofDialogMisfits = _ControlTextsFit($hConfig, "config dialog", 8, $iTallest)
-    ConsoleWrite("[info] config dialog: the tallest text is " & $iTallest & " pixel high" & @CRLF)
-    WinClose($hConfig)
-EndFunc
-
-; The configuration dialog, opened and closed again: a GUI of its own with
-; labels and buttons, whose texts have to fit at the display scaling of
-; this machine.
-Func _ProofConfigDialog()
-    $g_iProofDialogMisfits = -1
-    AdlibRegister("_ProofCloseConfig", 500)
-    Local $bResult = _SliderSystem_ShowConfig()
-    Local $iError = @error
-    AdlibUnregister("_ProofCloseConfig")
-    _TCheck($bResult = True And $iError = 0, "live: the config dialog opened and closed")
-    _TCheck($g_iProofDialogMisfits = 0, "live: the texts of the config dialog fit their controls")
 EndFunc
 
 ; Parks the window at one side, through the public function of the direction.
@@ -301,6 +283,7 @@ Func _ProofLiveMode()
     _SliderSystem_EnableVisualizer(False)
     _SliderSystem_Cleanup()
     GUIDelete($hGUI)
+    _ProofMainWindow()
     FileDelete($sLogFile)
     _TFinish()
 EndFunc

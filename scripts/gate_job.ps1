@@ -127,14 +127,16 @@ if (Set-Mutation $draw "    _DrawMonitors()" "    ; _DrawMonitors()") {
 } else { $script:Keep = $true }
 Say ("RED-DRAW: " + $red + " (the monitors are not drawn, render)")
 
-# Red run 2: the font back in points - on the real desk of a DPI-aware
-# process the texts double, and the live proof has to say so
+# Red run 2: every font of the visualizer twice the size the layout planned -
+# what a font in points did at 200 % display scaling. A point is 4/3 of a
+# pixel at 100 %, so the unit alone changes nothing on a machine at 100 %:
+# the size is doubled here, at any display scaling.
 $redfont = "skipped"
-if (Set-Mutation $draw '"float", $iPoints * 4 / 3, "int", $iStyle, "int", 2, "handle*", 0)' '"float", $iPoints, "int", $iStyle, "int", 3, "handle*", 0)') {
+if (Set-Mutation $draw '"float", $iPoints * 4 / 3, "int", $iStyle, "int", 2, "handle*", 0)' '"float", $iPoints * 8 / 3, "int", $iStyle, "int", 2, "handle*", 0)') {
     $redfont = Red-Run "red-font" $proofScript "live" 150 "^\[FAIL\] live: (the title|the subtitle|the hint line|the legend of monitor \d+) fits its"
     Undo-Mutation $draw
 } else { $script:Keep = $true }
-Say ("RED-FONT: " + $redfont + " (font in points instead of pixels, live)")
+Say ("RED-FONT: " + $redfont + " (every font twice its planned size, live)")
 
 # The compiled app: both architectures, built clean, smoked green
 $build = ""
@@ -154,20 +156,20 @@ foreach ($b in @(@{ Arch = "x64"; Flag = "/x64" }, @{ Arch = "x86"; Flag = "/x86
     }
 }
 
-# Red run 3: the window sizes no longer grow with the display scaling - the
-# live proof and the smoke of a DPI-aware process have to say so
+# Red run 3: the windows of the app at half their size, their fonts unchanged.
+# The bug this stands for - sizes that do not grow with the display scaling -
+# is a scale of 1, the right size on a machine at 100 %; so the factor is
+# halved here, at any display scaling. The live proof measures the texts of
+# the dialog and of the main window in its own process and has to say so.
+# The smoke does not measure them: measured across processes in a gate, they
+# proved nothing (control_text.au3).
 $redgui = "skipped"
-if (Set-Mutation "src\modules\DpiAwareness.au3" '$g_fGuiScale = _GetGuiScale()' '$g_fGuiScale = 1.0') {
-    $guiLive = Red-Run "red-gui-live" $proofScript "live" 150 "^\[FAIL\] live: the texts of the config dialog fit their controls"
-    $exe = Join-Path $redDir "gui\GUI-Slider.exe"
-    $guiSmoke = "not built"
-    if ((Build-Exe "build-red-gui" $exe "/x64") -eq "ok") {
-        $guiSmoke = Red-Run "red-gui-smoke" $smokeScript ('"' + $exe + '"') 240 "^\[FAIL\] the texts of the main window fit their controls"
-    }
+if (Set-Mutation "src\modules\DpiAwareness.au3" '$g_fGuiScale = _GetGuiScale()' '$g_fGuiScale = _GetGuiScale() * 0.5') {
+    $guiLive = Red-Run "red-gui-live" $proofScript "live" 150 "^\[FAIL\] live: the texts of the (config dialog|main window) fit their controls"
     Undo-Mutation "src\modules\DpiAwareness.au3"
-    $redgui = "live " + $guiLive + " | smoke " + $guiSmoke
+    $redgui = "live " + $guiLive
 } else { $script:Keep = $true }
-Say ("RED-GUI: " + $redgui + " (window sizes stay at 100 %, live and smoke)")
+Say ("RED-GUI: " + $redgui + " (windows at half their size, live)")
 
 # Red run 4: the visualizer no longer paints itself again - the smoke of the
 # compiled app has to say so

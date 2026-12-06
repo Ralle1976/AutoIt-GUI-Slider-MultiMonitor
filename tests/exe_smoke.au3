@@ -13,10 +13,13 @@
 
 The visualizer has to show the monitor map after it drew itself again - a
 window that is empty once another window stopped covering it would be a
-window without content - in its image and on the screen. The texts of the
-main window have to fit their controls at the display scaling of this
-machine. And a slide has to end where it should: the window is at rest when
-it stopped moving for half a second, not when two samples happened to agree.
+window without content - in its image and on the screen. And a slide has to
+end where it should: the window is at rest when it stopped moving for half
+a second, not when two samples happened to agree.
+
+The texts of the windows of the app are not measured here: measured across
+processes in the gate, they proved nothing (control_text.au3). The live
+proof measures them (proof_windows.au3).
 
 Nothing but the copies the smoke started are moved or ended - the smoke
 keeps each copy's process handle from its start, and no copy is left when
@@ -38,7 +41,6 @@ and ends it anyway.
 #include "assert.au3"
 #include "smoke_tools.au3"
 #include "smoke_capture.au3"
-#include "control_text.au3"
 
 Global Const $SMOKE_VISUALIZER = "Anzeigeeinstellungen - GUI Slider"
 Global Const $SMOKE_MAIN = "Multi-Monitor Slider"
@@ -284,10 +286,6 @@ Else
         _SmokeOnScreen($hVisualizer, "exe-visualizer")
 
         _SmokeCapture($hMain, "exe-main")
-        Local $iTallest = 0
-        Local $iMisfits = _ControlTextsFit($hMain, "main window", 8, $iTallest)
-        ConsoleWrite("[info] main window: the tallest text is " & $iTallest & " pixel high" & @CRLF)
-        _TCheck($iMisfits = 0, "the texts of the main window fit their controls")
 
         ; BM_CLICK reaches the button only while its window is active
         WinActivate($hMain)
