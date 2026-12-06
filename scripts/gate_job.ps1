@@ -37,7 +37,7 @@ $script:TimedOut = $false
 $script:Push = ""
 $script:Apps = @()
 
-Say "JOB: gate, proof, eight red runs, builds, exe smoke"
+Say "JOB: gate, proof, nine red runs, builds, exe smoke"
 $stale = @(Get-CimInstance Win32_Process -Filter "Name='GUI-Slider.exe'" | Where-Object { $_.ExecutablePath -like "*\gui-slider-gate-*\*" })
 Say ("STALE-GATE-APP: " + $stale.Count)
 foreach ($proc in $stale) { Stop-Tree $proc.ProcessId }
@@ -266,6 +266,10 @@ if (Set-Mutation "src\modules\Visualization.au3" $compared ('    ; ' + $compared
     $exe = Join-Path $redDir "rest\GUI-Slider.exe"
     if ((Build-Exe "build-red-rest" $exe "/x64") -eq "ok") {
         $restSmoke = Red-Run "red-rest-smoke" $smokeScript ('"' + $exe + '"') 240 "^\[FAIL\] the app at rest costs at most"
+        # What the old behaviour costs, measured: the digest of a red run shows no [info]
+        foreach ($raw in (Out-Lines "red-rest-smoke")) {
+            if ($raw -match "^\[info\] idle:") { Say ("RED-REST-IDLE: " + (Clean $raw)) }
+        }
     } else { $restSmoke = "not built" }
     Undo-Mutation "src\modules\Visualization.au3"
     $redrest = "live " + $restLive + " | smoke " + $restSmoke
