@@ -54,21 +54,21 @@ For $i = 1 To $aMonitors[0][0]
     Sleep(800)
 
     Local $aPos = WinGetPos($hGUI)
-    ; GUICtrlCreateLabel liefert die Nummer des Controls, nicht sein Fenster
-    Local $hLabel = ControlGetHandle($hGUI, "", $lbl)
-    Local $aRect = 0
-    If $hLabel <> 0 Then $aRect = ControlGetPos($hGUI, $hLabel)
+    ; Das Label ueber seine Klasse suchen - so wie control_text.au3 es
+    ; macht, denn diese Form hat sich auf dem Gate-Rechner bewiesen.
+    Local $sID = "[CLASS:Static;INSTANCE:1]"
+    Local $hLabel = ControlGetHandle($hGUI, "", $sID)
+    Local $aRect = ControlGetPos($hGUI, "", $sID)
     Local $iTextWidth = 0
     Local $iTextHeight = 0
-    Local $bMeasured = False
-    If $hLabel <> 0 Then $bMeasured = _ControlTextSize($hLabel, "Multi-Monitor Slider", $iTextWidth, $iTextHeight)
+    Local $bMeasured = _ControlTextSize($hLabel, "Multi-Monitor Slider", $iTextWidth, $iTextHeight)
 
     ConsoleWrite("PROBE: monitor " & $i & ": " & $iWidth & "x" & $iHeight & _
                  " at " & $iLeft & "," & $iTop & _
                  " monitordpi=" & _GetMonitorDpi($i) & _
                  " windowdpi=" & _WindowDpi($hGUI) & _
                  " window=" & $aPos[2] & "x" & $aPos[3] & _
-                 " label=" & $aRect[2] & "x" & $aRect[3] & _
+                 " label=" & $aRect[2] & "x" & $aRect[3] & " handle=" & $hLabel & _
                  " text=" & $iTextWidth & "x" & $iTextHeight & _
                  " measured=" & $bMeasured & @CRLF)
 Next
