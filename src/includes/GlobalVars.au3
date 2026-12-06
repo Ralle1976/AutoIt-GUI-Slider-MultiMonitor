@@ -20,6 +20,7 @@ Global $g_sSwitchSide = "Top"            ; Seite für den Wechsel
 Global $g_aMonitors[1][4]                ; Array mit Monitor-Informationen
 Global $g_iMonitorCount = 0              ; Anzahl der erkannten Monitore
 Global $g_hMainGUI                       ; Handle des Haupt-GUI
+Global $g_bCloseRequested = False        ; Schließwunsch von außen (WM_CLOSE) gemeldet, noch nicht erledigt
 Global $g_iGUIWidth = 400                ; GUI Breite (Standard)
 Global $g_iGUIHeight = 300               ; GUI Höhe (Standard)
 

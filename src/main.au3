@@ -20,6 +20,7 @@
 #include "modules\AutoSlideMode.au3"
 #include "modules\DpiAwareness.au3"
 #include "modules\MonitorChange.au3"
+#include "modules\CloseRequest.au3"
 
 ; ==========================================
 ; Hauptprogramm
@@ -27,7 +28,7 @@
 
 ; AutoIt Optionen setzen
 Opt("GUIOnEventMode", 1)          ; Event-Modus aktivieren
-Opt("GUICloseOnESC", 0)           ; ESC schließt GUI nicht
+Opt("GUICloseOnESC", 0)           ; ESC schließt GUI nicht - WM_CLOSE von außen meldet CloseRequest.au3
 Opt("TrayIconHide", 0)            ; Tray-Icon anzeigen
 Opt("TrayMenuMode", 3)            ; Standard Tray-Menü-Items entfernen
 ; Erst dieser Modus ruft die Funktionen auf, die TrayItemSetOnEvent() bekommt
@@ -60,6 +61,10 @@ Func _Main()
 
     ; Anzeigeraenderungen (Monitor an-/abgesteckt, umsortiert) melden
     _RegisterMonitorChangeHandler($g_hMainGUI)
+
+    ; Schließwünsche von außen (WM_CLOSE) kommen mit GUICloseOnESC = 0 nicht
+    ; als Ereignis an: der eigene Handler meldet sie der Hauptschleife
+    _RegisterCloseRequestHandler()
 
     ; Registriere Hotkeys
     _RegisterHotkeys()
@@ -121,6 +126,9 @@ Func _Main()
     Local $iLastLayoutCheck = 0
     While 1
         Sleep(50)
+
+        ; Schließwunsch von außen: hier beendet, nicht im Nachrichtenhandler
+        If _CloseRequested() Then _OnClose()
 
         ; Prüfe auf GUI-Updates
         If $g_bIsAnimating Then

@@ -27,6 +27,11 @@ Global Const $SMOKE_QUERY_LIMITED = 0x1000       ; PROCESS_QUERY_LIMITED_INFORMA
 Global Const $SMOKE_SYSCOMMAND = 0x0112
 Global Const $SMOKE_SC_CLOSE = 0xF060
 Global Const $SMOKE_PROBE_TIMEOUT = 2000
+Global Const $SMOKE_POST_CLOSE = "WM_CLOSE"     ; what WinClose() and taskkill send
+Global Const $SMOKE_SYSTEM_CLOSE = "SC_CLOSE"   ; what Alt+F4 and the window menu send
+; The tail of the app's log line for a close. Only ASCII: the app may write
+; its log in ANSI or in UTF-8, and this part reads the same in both.
+Global Const $SMOKE_CLOSE_LOG = " der GUI angefordert"
 Global Const $SMOKE_THREAD_INFO = "dword cbSize; dword flags; hwnd hwndActive; hwnd hwndFocus; " & _
                                   "hwnd hwndCapture; hwnd hwndMenuOwner; hwnd hwndMoveSize; " & _
                                   "hwnd hwndCaret; long rcRect[4]"
@@ -122,10 +127,16 @@ Func _SmokeImageName($hProcess)
 EndFunc
 
 ; The long form of a path, so a short form and a long one compare equal.
+; The call goes to Windows by its name: no UDF of the standard includes
+; carries it.
 Func _SmokeLong($sPath)
-    Local $sLong = _WinAPI_GetLongPathName($sPath)
-    If $sLong = "" Then Return $sPath
-    Return $sLong
+    Local $tPath = DllStructCreate("wchar Text[1024]")
+    Local $aLong = DllCall("kernel32.dll", "dword", "GetLongPathNameW", "wstr", $sPath, _
+                           "ptr", DllStructGetPtr($tPath), "dword", 1024)
+    If @error Then Return $sPath
+    If $aLong[0] = 0 Then Return $sPath
+    If $aLong[0] >= 1024 Then Return $sPath      ; longer than the buffer tells
+    Return DllStructGetData($tPath, "Text")
 EndFunc
 
 ; The visible window with a title that belongs to a process; 0 when there is none.
@@ -231,6 +242,66 @@ Func _SmokeClose($hWnd)
     Return ""
 EndFunc
 
+; Sends a window one of the two requests another program can send to close
+; it. Nothing when the request went out; otherwise why it did not.
+Func _SmokeAskClose($hWnd, $sRequest)
+    If $sRequest = $SMOKE_SYSTEM_CLOSE Then
+        ; answered before the app gets to end, so the call is a short one
+        Return _SmokeSend($hWnd, $SMOKE_SYSCOMMAND, $SMOKE_SC_CLOSE, $SMOKE_PROBE_TIMEOUT)
+    EndIf
+    Return _SmokeClose($hWnd)
+EndFunc
+
+; The exit code of a process: 0 after the app ended by itself, 259 while it
+; still runs, -1 when Windows does not tell.
+Func _SmokeExitCode($hProcess)
+    Local $aCode = DllCall("kernel32.dll", "int", "GetExitCodeProcess", "handle", $hProcess, _
+                           "dword*", 0)
+    If @error Then Return -1
+    If $aCode[0] = 0 Then Return -1
+    Return $aCode[2]
+EndFunc
+
+; How often the app logged a run of its close routine. The log lies next to
+; the exe and grows from start to start.
+Func _SmokeCloses($sExe)
+    Local $sLog = StringLeft($sExe, StringInStr($sExe, "\", 0, -1) - 1) & "\logs\gui-slider.log"
+    Local $sText = FileRead($sLog)
+    If $sText = "" Then Return 0
+
+    Local $iCount = 0
+    While StringInStr($sText, $SMOKE_CLOSE_LOG, 0, $iCount + 1) > 0
+        $iCount += 1
+    WEnd
+    Return $iCount
+EndFunc
+
+; True when an ended copy left exit code 0 and its close routine ran exactly
+; once since $iClosesBefore. Prints what it found when not.
+Func _SmokeClosedCleanly($hProcess, $iClosesBefore, $sExe)
+    Local $iCode = _SmokeExitCode($hProcess)
+    Local $iCloses = _SmokeCloses($sExe) - $iClosesBefore
+    If $iCode = 0 And $iCloses = 1 Then Return True
+
+    ConsoleWrite("[info] the end of the copy: exit code " & $iCode & _
+                 ", runs of its close routine in the log: " & $iCloses & @CRLF)
+    Return False
+EndFunc
+
+; Waits until no copy from the build folder runs - the app must be free to
+; start again. Nothing then; otherwise the copies that are left.
+Func _SmokeWaitFree($sExe)
+    Local $iOthers = 0
+    Local $iFree = 0
+    Local $sCopies = _SmokeCopies($sExe, $iOthers)
+    While $sCopies <> "" And $iFree < 20
+        Sleep(250)
+        $iFree += 1
+        $sCopies = _SmokeCopies($sExe, $iOthers)
+    WEnd
+    Return $sCopies
+EndFunc
+
 ; Prints what the app wrote to its log last - its way from the clicks to
 ; the close -, twelve lines at most and without any path in it.
 Func _SmokeLog($sExe)
@@ -239,11 +310,17 @@ Func _SmokeLog($sExe)
     If $sText = "" Then Return
 
     Local $aLines = StringSplit(StringStripWS(StringStripCR($sText), 2), @LF)
-    Local $iShown = 0
-    For $i = $aLines[0] To 1 Step -1
-        If $aLines[$i] = "" Then ContinueLoop
-        $iShown += 1
-        If $iShown > 12 Then ExitLoop
-        ConsoleWrite("[log] " & StringRegExpReplace($aLines[$i], "[A-Za-z]:\\.*", "<path>") & @CRLF)
+
+    ; The first of the last twelve lines that say something
+    Local $iFirst = $aLines[0]
+    Local $iCount = 0
+    While $iFirst >= 1 And $iCount < 12
+        If $aLines[$iFirst] <> "" Then $iCount += 1
+        $iFirst -= 1
+    WEnd
+    For $i = $iFirst + 1 To $aLines[0]
+        If $aLines[$i] <> "" Then
+            ConsoleWrite("[log] " & StringRegExpReplace($aLines[$i], "[A-Za-z]:\\.*", "<path>") & @CRLF)
+        EndIf
     Next
 EndFunc

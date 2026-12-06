@@ -11,13 +11,16 @@
  folder. While another copy of the app runs, the new one reports that and the
  smoke prints [SKIP].
 
- Nothing but the copies the smoke started are moved or ended - the smoke
- keeps each copy's process handle from its start, and no copy is left when
- the smoke ends: left running, it would block every later start of the app.
- A first copy is only started and closed again; the close after the slides
- has to work just the same. When the app does not end with its main window,
- the smoke prints what its windows and their threads show and what the app
- wrote to its log last, and ends it anyway.
+Nothing but the copies the smoke started are moved or ended - the smoke
+keeps each copy's process handle from its start, and no copy is left when
+the smoke ends: left running, it would block every later start of the app.
+Copies that were only started have to end with each of the two requests
+another program can send - WM_CLOSE from WinClose() and taskkill, SC_CLOSE
+from Alt+F4 and the window menu - and the close after the slides has to work
+just the same. Every ended copy has to leave exit code 0 and one run of its
+close routine in the log. When the app does not end, the smoke prints what
+its windows and their threads show and what the app wrote to its log last,
+and ends it anyway.
 
      exe_smoke.au3 <compiled exe>
 
@@ -96,21 +99,29 @@ Func _SmokeClickRight($hMain)
     Return _TCheck($sWhy = "", "the click on the right button reached the app")
 EndFunc
 
-; Starts a copy, waits for its main window and asks it to close right away,
-; no click before. True when the copy ended with that: a close that fails
-; after the slides stands apart from one that never works.
-Func _SmokeFreshClose($sExe)
+; Starts a copy, waits for its main window and sends it one close request,
+; no click before. Two checks: the copy ended with the request, and it ended
+; cleanly - a close that fails after the slides stands apart from one that
+; never works. Whatever comes of it, the copy does not stay behind.
+Func _SmokeFreshClose($sExe, $sRequest, $sWho)
+    Local $iClosesBefore = _SmokeCloses($sExe)
+    Local $sClean = $sWho & " - with exit code 0 and one run of its close routine"
     Local $hFresh = _SmokeStart($sExe)
-    If $hFresh = 0 Then Return False
+    Local $iFreshPid = -1
+    Local $iState = 0
+    If $hFresh <> 0 Then
+        $iFreshPid = _SmokeProcessId($hFresh)
+        $iState = _SmokeWait($iFreshPid, 10)
+    EndIf
 
-    Local $iFreshPid = _SmokeProcessId($hFresh)
-    Local $bEnded = False
-    Local $iState = _SmokeWait($iFreshPid, 10)
     If $iState <> 1 Then
         ConsoleWrite("[info] the fresh copy reached state " & $iState & ", windows:" & _SmokeWindows($iFreshPid) & @CRLF)
+        _TCheck(False, $sWho)
+        _TCheck(False, $sClean)
     Else
         Sleep(500)     ; the same pause the flow below gives the app
-        _SmokeClose(_SmokeWindow($SMOKE_MAIN, $iFreshPid))
+        Local $sWhy = _SmokeAskClose(_SmokeWindow($SMOKE_MAIN, $iFreshPid), $sRequest)
+        If $sWhy <> "" Then ConsoleWrite("[info] " & $sRequest & ": " & $sWhy & @CRLF)
         Local $iEnded = _SmokeWaitEnded($hFresh, $SMOKE_CLOSE_TIMEOUT)
         If $iEnded <> $SMOKE_ENDED Then
             ConsoleWrite("[info] the fresh copy did not end - wait result " & $iEnded & ", windows:" & _
@@ -118,13 +129,12 @@ Func _SmokeFreshClose($sExe)
             _SmokeWhyOpen(_SmokeWindow($SMOKE_MAIN, $iFreshPid), 0)
             _SmokeLog($sExe)
         EndIf
-        $bEnded = ($iEnded = $SMOKE_ENDED)
+        _TCheck($iEnded = $SMOKE_ENDED, $sWho)
+        _TCheck(_SmokeClosedCleanly($hFresh, $iClosesBefore, $sExe), $sClean)
     EndIf
 
-    ; Whatever came of it, the copy does not stay behind
     _SmokeEndApp($hFresh)
     _WinAPI_CloseHandle($hFresh)
-    Return $bEnded
 EndFunc
 
 ; Prints what the windows of the app and their threads show while the app
@@ -194,12 +204,12 @@ Local $iOthers = 0
 _SmokeCopies($sExe, $iOthers)
 ConsoleWrite("[info] smoke pid " & @AutoItPID & ", other copies of the app on this machine: " & $iOthers & @CRLF)
 
-_TCheck(_SmokeFreshClose($sExe), "a freshly started copy ended with its main window")
-Local $iFree = 0
-While _SmokeCopies($sExe, $iOthers) <> "" And $iFree < 20     ; the app must be free to start again
-    Sleep(250)
-    $iFree += 1
-WEnd
+; The requests another program can send to close the app, each against a
+; copy that was only started
+_SmokeFreshClose($sExe, $SMOKE_POST_CLOSE, "a freshly started copy ended with its main window")
+_SmokeWaitFree($sExe)
+_SmokeFreshClose($sExe, $SMOKE_SYSTEM_CLOSE, "a freshly started copy ended with the close command of its window")
+_SmokeWaitFree($sExe)
 
 Local $hApp = _SmokeStart($sExe)
 _TCheck($hApp <> 0, "the app started")
@@ -244,7 +254,8 @@ Else
             EndIf
         EndIf
 
-        ; The close of the main window ends the app
+        ; The close of the main window ends the app - cleanly, like the others
+        Local $iClosesBefore = _SmokeCloses($sExe)
         Local $sClosed = _SmokeClose($hMain)
         If $sClosed <> "" Then ConsoleWrite("[info] close of the main window: " & $sClosed & @CRLF)
         Local $iEnded = _SmokeWaitEnded($hApp, $SMOKE_CLOSE_TIMEOUT)
@@ -259,6 +270,7 @@ Else
             ConsoleWrite("[info] SC_CLOSE: " & $sWhy & ", ended: " & _SmokeYesNo($iByCommand = $SMOKE_ENDED) & @CRLF)
         EndIf
         _TCheck($iEnded = $SMOKE_ENDED, "the app ended with its main window")
+        _TCheck(_SmokeClosedCleanly($hApp, $iClosesBefore, $sExe), "the app ended with exit code 0 and one run of its close routine")
     EndIf
 EndIf
 
