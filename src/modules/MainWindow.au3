@@ -265,6 +265,7 @@ EndFunc
 ; und es wird neu gemessen, wenn es wieder einfährt.
 ; True, wenn sich der Faktor geaendert hat.
 Func _ScaleMainGuiTo($iMonitor)
+    If Not $g_bAppMainGui Then Return False
     If $iMonitor < 1 Then Return False
     Local $fScale = _GetMonitorScale($iMonitor)
     If $fScale <= 0 Then Return False
@@ -286,6 +287,7 @@ EndFunc
 ; fuer den der Faktor gesetzt wurde - etwa nachdem es wieder eingefahren
 ; ist.
 Func _ApplyMainGuiScale()
+    If Not $g_bAppMainGui Then Return False
     If Not IsHWnd($g_hMainGUI) Then Return False
     If $g_bWindowIsOut Then Return False
     _LayoutMainGui($g_fGuiScale)

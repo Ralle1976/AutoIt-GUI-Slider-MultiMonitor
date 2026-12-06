@@ -198,7 +198,7 @@ Func _UpdateCurrentMonitor()
     ; ohne dass sich sein Rechteck bewegt hat, ist das der Moment, es zu
     ; merken. Der Faktor wird nur einmal je Monitorwechsel gesetzt - ein
     ; unveraenderter Faktor legt nichts neu an.
-    If $iNewMonitor > 0 Then
+    If $iNewMonitor > 0 And $g_bAppMainGui Then
         _ScaleMainGuiTo($iNewMonitor)
         _RefreshMainGuiFonts()
     EndIf
