@@ -236,7 +236,10 @@ schreibt, was das ständige Zeichnen kostet, in eine `RED-REST-IDLE`-Zeile.
   Grenze zählt nicht. Ein gezielter Lauf danach: 100 Maus-Nachrichten, die
   die Karte in zehn Sekunden kreuzen, kosteten 2 und 4,3 % eines Kerns; der
   aktivierte Visualizer allein 0,9 und 1,3 %; und in allen neun Messungen
-  des Laufs bewegte sich der Cursor der Maschine.
+  des Laufs bewegte sich der Cursor der Maschine. Der nächste Lauf maß in
+  Scheiben: die unveränderte App 1,9 % (x64) und 1,7 % (x86) bei einem
+  Cursor, der 150 und 1382 Pixel wanderte, und den Stand ohne Frame-Schlüssel
+  7,3 % bei stillem Cursor.
 - **Windows PowerShell 5.1 bricht bei `$ErrorActionPreference = "Stop"` ab**,
   sobald es die stderr-Ausgabe eines nativen Programms einfängt (`2>&1`) -
   mitten im Gate. Das Gate-Skript setzt deshalb ausdrücklich `"Continue"`.

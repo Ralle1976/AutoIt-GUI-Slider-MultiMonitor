@@ -52,8 +52,10 @@
   monitors like the map does
 - Visualizer at rest: `_UpdateVisualization()` draws only when the key of the
   frame changed (`VisualizationFrame.au3`). The compiled app went from 5 to 7
-  per cent of one core to 0 (x64) and 0.2 (x86) per cent, measured by the
-  smoke; the analyzer rules `FRAME001` and `FRAME002` keep the key complete
+  per cent of one core to 0 to 0.3 per cent in three runs that did not record
+  the cursor of the machine; while the cursor moved over the desk the smoke
+  measured 0.5 to 2.5 per cent. The analyzer rules `FRAME001` and `FRAME002`
+  keep the key complete
 - A frame is never shown half drawn: the window is repainted from a copy of
   the last whole frame
 - The visual proof (`tests/capture_proof.au3`): ten desk layouts rendered

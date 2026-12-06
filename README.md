@@ -275,7 +275,7 @@ zu fragen.
 - **Interaktive Steuerung**: Klick auf einen Monitor wechselt dorthin, die Maus hebt einen Monitor hervor
 - **Info-Button** für die Daten, mit denen der Slider arbeitet
 - **Stimmig bei jeder Anzeigeskalierung**: Fenster und Schriften wachsen mit dem Monitor
-- **Zeichnet nur bei Änderung**: Solange sich Maus, Fenster und Monitor-Layout nicht ändern, kostet ein Update kein Zeichenwerk - in Ruhe liegt die kompilierte App nahe 0 % eines Kerns (vorher 5 bis 7 %)
+- **Zeichnet nur bei Änderung**: Solange sich Maus, Fenster und Monitor-Layout nicht ändern, kostet ein Update kein Zeichenwerk - in Ruhe liegt die kompilierte App bei 0 bis 0,3 % eines Kerns (vorher 5 bis 7 %)
 
 Bilder des gezeichneten Panels liegen in [docs/screenshots/](docs/screenshots/), geschrieben vom Proof unter [tests/capture_proof.au3](tests/capture_proof.au3). Was der Visualizer zeichnet und warum, steht in [docs/WINDOWS11_VISUALIZER_IMPLEMENTATION.md](docs/WINDOWS11_VISUALIZER_IMPLEMENTATION.md).
 
@@ -360,7 +360,7 @@ AutoIt-GUI-Slider-MultiMonitor/
 **Version**: 2.1  
 **Empfohlener Modus**: Continuous  
 **Getestet mit**: Windows 10/11, Multi-Monitor-Setups  
-**Performance** (kompilierte App, auf dem Gate-Rechner mit drei Monitoren gemessen): in Ruhe 0 bis 0,2 % eines Kerns - Prozessortime über zehn Sekunden; vor dem Frame-Schlüssel 5 bis 7 %. Ein Frame des Visualizers: 9 bis 20 ms bei Faktor 1, 18 ms bei Faktor 2. Gemessen vom Smoke der kompilierten App ([docs/QUALITY_GATE.md](docs/QUALITY_GATE.md))
+**Performance** (kompilierte App, auf dem Gate-Rechner mit drei Monitoren gemessen): in Ruhe 0 bis 0,3 % eines Kerns - Prozessortime über zehn Sekunden; bewegte sich der Cursor der Maschine unterdessen über den Schreibtisch, maß der Smoke 0,5 bis 2,5 %. Ein Cursor, der die Karte des Visualizers kreuzt, lässt ihn neu zeichnen: 100 Kreuzungen in zehn Sekunden kosteten 2 bis 4,3 % eines Kerns. Vor dem Frame-Schlüssel zeichnete der Visualizer bei jedem Update: 5 bis 7 %. Ein Frame des Visualizers: 8 bis 20 ms bei Faktor 1, 17 bis 18 ms bei Faktor 2. Gemessen vom Smoke der kompilierten App und vom Proof ([docs/QUALITY_GATE.md](docs/QUALITY_GATE.md))
 
 ## 🧪 Testen & Build
 

@@ -115,13 +115,18 @@ Gemessen im Dezember 2026 am Gate (AutoIt 3.3.18, Schreibtisch mit drei
 Monitoren) vom Smoke der kompilierten App
 ([QUALITY_GATE.md](QUALITY_GATE.md)):
 
-- **In Ruhe**: 0 % (x64) und 0,2 % (x86) eines Kerns - Prozessortime der App
-  über zehn Sekunden. Vor dem Schlüssel des Frames zeichnete der Visualizer
-  bei jedem Update neu: 5 bis 7 %
-- **Ein Frame des Visualizers**: 9 bis 20 ms bei 100 % Skalierung, 18 ms bei
-  200 %
+- **In Ruhe**: 0 bis 0,3 % eines Kerns (drei Messungen zweier Gates) -
+  Prozessortime der App über zehn Sekunden. Bewegt sich der Cursor der
+  Maschine unterdessen, maß der Smoke 0,5 bis 2,5 %. Kreuzt der Cursor die
+  Karte des Visualizers, zeichnet jeder Wechsel einen Frame: 100 Kreuzungen
+  in zehn Sekunden kosteten 2 bis 4,3 % eines Kerns. Vor dem Schlüssel des
+  Frames zeichnete der Visualizer bei jedem Update neu: 5 bis 7 %
+- **Ein Frame des Visualizers**: 8 bis 20 ms bei 100 % Skalierung, 17 bis
+  18 ms bei 200 %
 - Nicht gemessen in dieser Welle: Startzeit, Framerate der Animation und
   Speicherbelegung
+- Offen: Ein Gate maß einmal 7 % in Ruhe; ob der Cursor die Karte kreuzte,
+  ist nicht aufgezeichnet
 
 ## 📈 Erweiterungsmöglichkeiten
 
