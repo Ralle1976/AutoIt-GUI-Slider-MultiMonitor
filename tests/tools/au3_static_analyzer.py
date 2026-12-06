@@ -12,6 +12,9 @@ checks what actually breaks this project:
 * blocks        - Func/If/While/For/Switch/With must be balanced
 * symbols       - per program (resolved include graph): no duplicate functions,
                   no calls to helpers that are never defined
+* single file   - what Au3Check sees when it checks one file on its own: no
+                  function of the repository without its module included, no
+                  global used before its declaration in the reading order
 * variables     - no reads of variables that are never declared in that program
 * short-circuit - AutoIt does not short-circuit And/Or, so array indexing must
                   never be combined with IsArray()/@error in one condition
@@ -34,6 +37,7 @@ from __future__ import annotations
 import sys
 
 from au3_parser import build_programs, load_files
+from au3_file_rules import check_declaration_order, check_file_symbols
 from au3_rules import (
     check_blocks, check_devinfo, check_dllcall_byref, check_duplicate_includes,
     check_encoding, check_file_sizes, check_gdi_balance,
@@ -61,6 +65,8 @@ def main() -> int:
     for au3 in files:
         issues += check_blocks(au3)
     issues += check_symbols(programs, by_rel)
+    issues += check_file_symbols(files, by_rel)
+    issues += check_declaration_order(files, by_rel)
     issues += check_variables(programs, by_rel)
     issues += check_short_circuit(files)
     issues += check_dllcall_byref(files)

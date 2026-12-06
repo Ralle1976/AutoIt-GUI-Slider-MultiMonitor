@@ -6,7 +6,7 @@
 Steps:
   1. AU3Check (only if AutoIt is installed - optional, never required)
   2. static analyzer (encoding, includes, blocks, symbols, variables, DllCall,
-     GDI+)
+     GDI+, and what Au3Check sees when it checks one file on its own)
   3. geometry / negative-coordinate tests
   4. reference model tests
   5. display environment tests (DPI awareness, layout changes)
@@ -15,8 +15,10 @@ Steps:
   8. source guards (the AutoIt sources keep the guards the model relies on)
   9. visualizer guards (drawing, hit test and info dialog share one layout)
   10. analyzer self-tests (every rule fires on a synthetic violation)
-  11. park / slide-in lifecycle and public API guard self-tests
-  12. tray menu guard self-tests (OnEvent mode, exit item of the app)
+  11. per-file rule self-tests (functions and globals in the include order
+      of a single file)
+  12. park / slide-in lifecycle and public API guard self-tests
+  13. tray menu guard self-tests (OnEvent mode, exit item of the app)
 
 Everything runs offline and is deterministic. Exit code 0 means all green.
 """
@@ -111,6 +113,11 @@ def main() -> int:
         "analyzer self-tests",
         run("Analyzer self-tests",
             [sys.executable, str(TOOLS / "test_analyzer_rules.py")])))
+
+    results.append((
+        "per-file rule tests",
+        run("Self-tests: what Au3Check sees in a single file",
+            [sys.executable, str(TOOLS / "test_file_rules.py")])))
 
     results.append((
         "facade guards",
