@@ -11,8 +11,9 @@ Steps:
   4. reference model tests
   5. display environment tests (DPI awareness, layout changes)
   6. park / slide-in lifecycle (parked window stays parked, slide-in target)
-  7. source guards and analyzer self-tests
-  8. park / slide-in lifecycle and public API guard self-tests
+  7. source guards (the AutoIt sources keep the guards the model relies on)
+  8. analyzer self-tests (every rule fires on a synthetic violation)
+  9. park / slide-in lifecycle and public API guard self-tests
 
 Everything runs offline and is deterministic. Exit code 0 means all green.
 """
@@ -90,8 +91,13 @@ def main() -> int:
 
     results.append((
         "source guards",
-        run("Source guards / analyzer self-tests",
+        run("Source guards",
             [sys.executable, str(TOOLS / "test_source_guards.py")])))
+
+    results.append((
+        "analyzer self-tests",
+        run("Analyzer self-tests",
+            [sys.executable, str(TOOLS / "test_analyzer_rules.py")])))
 
     results.append((
         "facade guards",
