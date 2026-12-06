@@ -60,6 +60,16 @@ Func _Main()
         Exit
     EndIf
 
+    ; Die Ereignisse des Fensters und seiner Tasten rufen die Funktionen in
+    ; GUIControl.au3
+    GUISetOnEvent($GUI_EVENT_CLOSE, "_OnClose", $g_hMainGUI)
+    GUISetOnEvent($GUI_EVENT_PRIMARYDOWN, "_OnPrimaryDown", $g_hMainGUI)
+    GUICtrlSetOnEvent($g_idBtnLeft, "_OnButtonLeft")
+    GUICtrlSetOnEvent($g_idBtnRight, "_OnButtonRight")
+    GUICtrlSetOnEvent($g_idBtnUp, "_OnButtonUp")
+    GUICtrlSetOnEvent($g_idBtnDown, "_OnButtonDown")
+    GUICtrlSetOnEvent($g_idBtnCenter, "_OnButtonCenter")
+
     ; Anzeigeraenderungen (Monitor an-/abgesteckt, umsortiert) melden
     _RegisterMonitorChangeHandler($g_hMainGUI)
 

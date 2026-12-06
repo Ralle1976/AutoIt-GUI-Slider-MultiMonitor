@@ -25,6 +25,14 @@ Global $g_iVisWidth = 600
 Global $g_iVisHeight = 400
 Global $g_fScale = 0.1  ; Skalierungsfaktor für die Darstellung
 
+; Faktor zwischen den Pixeln des Fensters und den Einheiten des Layouts:
+; 1 bei 100 % Anzeigeskalierung, 2 bei 200 %. 0 heißt: beim nächsten Start
+; neu bestimmen. Ohne ihn wuchs das Fenster nicht mit, der Text in Punkt
+; aber schon - bei 200 % war jedes Wort doppelt so groß wie sein Platz.
+; Hier deklariert, weil das Zeichnen VisualizationDraw.au3 ihn liest, ohne
+; die Steuerung Visualization.au3 einzubinden.
+Global $g_fVisFactor = 0
+
 ; Monitor-Skalierungsfaktoren (Index = Monitor, 1-basiert)
 Global $g_aMonitorScaling[$MAX_MONITORS + 1]
 

@@ -219,6 +219,16 @@ class VisualizerGuardTests(unittest.TestCase):
         self.assertNotIn("_GetMonitors(", body(read_source(VISUALIZER),
                                                "_UpdateVisualization"))
 
+    def test_click_brings_the_window_to_the_monitor(self):
+        # The click set the number of the monitor only, and the update that
+        # followed read the monitor of the window back: the click never
+        # changed anything.
+        click = body(read_source(VISUALIZER), "_OnVisualizerClick")
+        self.assertIn("_CenterOnMonitor($g_hMainGUI, $iClickedMonitor)", click,
+                      "a click on a monitor brings the window there")
+        self.assertLess(click.index("_CenterOnMonitor("), click.index("_UpdateVisualization()"),
+                        "the window is there before the update reads its monitor")
+
 
 def main() -> int:
     loader = unittest.TestLoader()

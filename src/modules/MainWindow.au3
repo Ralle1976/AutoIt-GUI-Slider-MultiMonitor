@@ -13,7 +13,8 @@
 ; und die Statuszeile. Die Maesse stehen in Einheiten von 100 %
 ; Anzeigeskalierung und wachsen mit der Anzeigeskalierung des Prozesses
 ; (_ScaleGui in DpiAwareness.au3) - so wie eine Schrift in Punkt. Die
-; Ereignisse rufen die Funktionen in GUIControl.au3.
+; Ereignisse verbindet main.au3 mit den Funktionen in GUIControl.au3: Hier
+; drinnen waeren sie fuer AutoIt undefiniert, das jede Datei fuer sich prueft.
 
 ; Erstellt das Haupt-GUI
 Func _CreateMainGUI()
@@ -65,17 +66,6 @@ Func _CreateMainGUI()
     $g_idBtnUp = $btnUp
     $g_idBtnDown = $btnDown
     $g_idBtnCenter = $btnCenter
-
-    ; Event-Handler registrieren
-    GUISetOnEvent($GUI_EVENT_CLOSE, "_OnClose", $g_hMainGUI)
-    GUISetOnEvent($GUI_EVENT_PRIMARYDOWN, "_OnPrimaryDown", $g_hMainGUI)
-
-    ; Button Events
-    GUICtrlSetOnEvent($btnLeft, "_OnButtonLeft")
-    GUICtrlSetOnEvent($btnRight, "_OnButtonRight")
-    GUICtrlSetOnEvent($btnUp, "_OnButtonUp")
-    GUICtrlSetOnEvent($btnDown, "_OnButtonDown")
-    GUICtrlSetOnEvent($btnCenter, "_OnButtonCenter")
 
     Return True
 EndFunc

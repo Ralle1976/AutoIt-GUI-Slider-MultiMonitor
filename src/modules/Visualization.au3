@@ -8,6 +8,7 @@
 #include "..\includes\Constants.au3"
 #include "MonitorDetection.au3"
 #include "Logging.au3"
+#include "WindowPlacement.au3"
 #include "VisualizationLayout.au3"
 #include "VisualizationDraw.au3"
 
@@ -22,12 +23,6 @@
 ; die Formen mit; Texte zeichnet VisualizationDraw.au3 in Pixeln ohne sie.
 
 Global $g_bGDIPlusStarted = False
-
-; Faktor zwischen den Pixeln des Fensters und den Einheiten des Layouts:
-; 1 bei 100 % Anzeigeskalierung, 2 bei 200 %. 0 heißt: beim nächsten Start
-; neu bestimmen. Ohne ihn wuchs das Fenster nicht mit, der Text in Punkt
-; aber schon - bei 200 % war jedes Wort doppelt so groß wie sein Platz.
-Global $g_fVisFactor = 0
 
 ; Die Anzeigeskalierung des primären Monitors, auf dem das Fenster steht.
 ; 1, wenn Windows sie nicht sagt; nie kleiner als 1, Text soll nicht schrumpfen.
@@ -206,10 +201,13 @@ Func _OnVisualizerClick($hWnd, $iMsg, $wParam, $lParam)
         Return 0
     EndIf
 
-    ; Prüfe welcher Monitor geklickt wurde
+    ; Ein Klick auf einen anderen Monitor wechselt dorthin: Das Fenster kommt
+    ; in seine Mitte. Nur die Nummer zu setzen reichte nie - das Update liest
+    ; den Monitor des Fensters zurück und machte die Wahl sofort rückgängig.
+    ; Während eine Animation läuft, gehört das Fenster ihr.
     Local $iClickedMonitor = _GetMonitorAtVisualizerPoint($iX, $iY)
-    If $iClickedMonitor > 0 Then
-        $g_iCurrentScreenNumber = $iClickedMonitor
+    If $iClickedMonitor > 0 And $iClickedMonitor <> $g_iCurrentScreenNumber Then
+        If Not $g_bIsAnimating Then _CenterOnMonitor($g_hMainGUI, $iClickedMonitor)
         _UpdateVisualization()
     EndIf
 
