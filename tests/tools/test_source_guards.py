@@ -103,8 +103,10 @@ class SourceGuardTests(unittest.TestCase):
 
     def test_monitor_handle_bound_covers_the_last_monitor(self):
         dpi = read_source(DPI_AWARENESS)
+        # Without collected handles the array has row 0 only; ">=" is the
+        # first index behind the last one.
         self.assertIn(
-            "If $iMonitor < 1 Or $iMonitor > UBound($g_aMonitorHandles) Then Return 0",
+            "If $iMonitor < 1 Or $iMonitor >= UBound($g_aMonitorHandles) Then Return 0",
             dpi)
         self.assertNotRegex(dpi, r"UBound\(\$g_aMonitorHandles\)\s*-\s*1",
                             "the last monitor must stay reachable for DPI queries")
@@ -132,8 +134,12 @@ class SourceGuardTests(unittest.TestCase):
             "after a separate error check")
 
     def test_physical_resolution_fallback_covers_the_last_monitor(self):
+        # The basic detection leaves the details array at its row 0: a ">="
+        # bound read row 1 of it and ended the process on a layout change.
         layout = read_source(VIS_LAYOUT)
-        self.assertIn("If UBound($g_aMonitorDetails) >= $i Then", layout)
+        self.assertIn(
+            "If UBound($g_aMonitorDetails) > $i And UBound($g_aMonitorDetails, 2) >= 6 Then",
+            layout)
 
 
     def test_visible_edge_has_a_single_source_of_truth(self):

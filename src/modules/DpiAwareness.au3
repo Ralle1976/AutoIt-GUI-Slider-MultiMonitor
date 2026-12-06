@@ -116,7 +116,9 @@ EndFunc
 ; Heuristik zurueck. GetDpiForMonitor liefert in einem DPI-unaware Prozess
 ; die System-DPI - nach _InitDpiAwareness() stimmt der Wert pro Monitor.
 Func _GetMonitorDpi($iMonitor)
-    If $iMonitor < 1 Or $iMonitor > UBound($g_aMonitorHandles) Then Return 0
+    ; Das Handle-Array ist 1-basiert und hat ohne gesammelte Handles nur die
+    ; Zeile 0 - der letzte gueltige Index liegt vor UBound.
+    If $iMonitor < 1 Or $iMonitor >= UBound($g_aMonitorHandles) Then Return 0
 
     Local $hMonitor = $g_aMonitorHandles[$iMonitor]
     If $hMonitor = 0 Then Return 0

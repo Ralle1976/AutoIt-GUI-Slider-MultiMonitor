@@ -88,7 +88,9 @@ Func _CalculateMonitorScaling()
         ; Fallback: Erkenne typische DPI-Skalierungen durch physische Auflösung
         ; Das Details-Array ist 1-basiert (Index 0 bleibt ungenutzt) und wird
         ; nur im Extended-Pfad gefüllt - deshalb Device-Name prüfen.
-        If UBound($g_aMonitorDetails) >= $i Then
+        ; Ungefüllt hat es nur die Zeile 0: mit ">=" wurde für Monitor 1 eine
+        ; Zeile gelesen, die es nicht gibt - der Prozess brach ab.
+        If UBound($g_aMonitorDetails) > $i And UBound($g_aMonitorDetails, 2) >= 6 Then
             If $g_aMonitorDetails[$i][0] <> "" Then
                 Local $sDeviceName = $g_aMonitorDetails[$i][0]
                 Local $aPhysical = _GetPhysicalResolution($sDeviceName)
