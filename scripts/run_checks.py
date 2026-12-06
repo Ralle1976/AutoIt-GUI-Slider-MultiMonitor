@@ -37,6 +37,7 @@ TIMEOUT = 120  # seconds per external process
 TESTS = (
     ("tests/debug_monitors.au3", None),
     ("tests/test_monitor_detection.au3", None),
+    ("tests/test_dpi_scaling.au3", None),
     ("tests/test_auto_slide.au3", 3.0),
     ("tests/test_monitor_debug.au3", 1.0),
     ("tests/test_slide_geometry.au3", None),

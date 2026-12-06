@@ -193,25 +193,29 @@ def check_short_circuit(files: list[Au3File]) -> list[Issue]:
 
 
 def check_dllcall_byref(files: list[Au3File]) -> list[Issue]:
-    """By-reference DllCall parameters must be variables.
+    """Scalar by-reference DllCall parameters must be literals.
 
-    A literal (0) is passed as a NULL pointer, so the API cannot write its
-    result back - the call either fails or writes through an invalid pointer.
+    AutoIt never writes an out-parameter back into the variable that was
+    passed in - the value is only in the returned array. A variable suggests
+    a write-back that does not happen, so the caller silently reads the
+    initial value. A DllStruct is not affected: it is a buffer and is filled
+    in place.
     """
     issues = []
-    byref_literal = re.compile(
+    byref_variable = re.compile(
         r'"(?:int|uint|dword|long|short|byte|bool|float|double|char|wchar|'
-        r'struct)\*"\s*,\s*(?:-?\d+|0x[0-9A-Fa-f]+)\b', re.IGNORECASE)
+        r'ptr|hwnd|handle)\*"\s*,\s*\$', re.IGNORECASE)
     for au3 in files:
         # The type names are string literals, so the raw lines are needed here.
         for lineno, line in enumerate(au3.lines, start=1):
             if "DllCall(" not in line:
                 continue
-            for match in byref_literal.finditer(line):
+            for match in byref_variable.finditer(line):
                 issues.append(Issue(
-                    "ERROR", "NEW001", au3.rel, lineno,
+                    "ERROR", "DLL001", au3.rel, lineno,
                     f"by-reference DllCall parameter {match.group(0)} is a "
-                    "literal - pass a variable so the API can write back"))
+                    "variable - AutoIt does not write it back; pass a literal "
+                    "and read the result array"))
     return issues
 
 

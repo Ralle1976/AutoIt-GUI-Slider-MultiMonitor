@@ -178,6 +178,22 @@ Func _HeuristicScaleDetection($iMonitor)
     Return 1.0
 EndFunc
 
+; Faktor zwischen dem Monitor-Rechteck und der für die Zeichnung verwendeten
+; Größe - Geometrie und Beschriftung verwenden denselben.
+; In einem per-monitor-aware Prozess sind die Rechtecke bereits physisch: die
+; DPI-Skalierung steht dann nur in der Beschriftung, als Faktor würde sie
+; jeden skalierten Monitor um genau seinen Scale-Faktor überzeichnen.
+; Außerhalb dieses Modus liefert die DPI-Abfrage für alle Monitore denselben
+; Wert - der Faktor ist einheitlich und ändert keine Proportion.
+Func _GetMonitorDrawScale($iMonitor)
+    If $g_iDpiAwarenessMode = $DPI_AWARENESS_PER_MONITOR Then Return 1.0
+    If $g_iDpiAwarenessMode = $DPI_AWARENESS_PER_MONITOR_V2 Then Return 1.0
+
+    Local $fScale = $g_aMonitorScaling[$iMonitor]
+    If $fScale <= 0 Then Return 1.0
+    Return $fScale
+EndFunc
+
 ; Baut das im Visualizer gezeichnete Layout auf.
 ; $aRects[$i][0..3] = X, Y, Breite, Höhe in Visualizer-Pixeln für Monitor $i
 ; $aRects[0][0] = Anzahl der Monitore
@@ -189,13 +205,12 @@ Func _BuildVisualLayout(ByRef $aRects)
 
     Local $iCount = $g_aMonitors[0][0]
 
-    ; Physische Monitore für exakte Windows-Darstellung
+    ; Monitore in der Größe, in der sie gezeichnet werden
     Local $aPhysicalMonitors[$iCount + 1][6] ; [width, height, x, y, scaling, effective_index]
     $aPhysicalMonitors[0][0] = $iCount
 
     For $i = 1 To $iCount
-        Local $fScale = $g_aMonitorScaling[$i]
-        If $fScale <= 0 Then $fScale = 1.0
+        Local $fScale = _GetMonitorDrawScale($i)
         $aPhysicalMonitors[$i][0] = Int($g_aMonitors[$i][0] * $fScale) ; Physische Breite
         $aPhysicalMonitors[$i][1] = Int($g_aMonitors[$i][1] * $fScale) ; Physische Höhe
         $aPhysicalMonitors[$i][2] = $g_aMonitors[$i][2]

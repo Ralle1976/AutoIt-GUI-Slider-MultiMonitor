@@ -99,13 +99,16 @@ class SourceGuardTests(unittest.TestCase):
         self.assertNotRegex(dpi, r"UBound\(\$g_aMonitorHandles\)\s*-\s*1",
                             "the last monitor must stay reachable for DPI queries")
 
-    def test_dpi_call_passes_out_parameters_as_variables(self):
-        # The DPI query lives in DpiAwareness.au3 - there the awareness of
-        # the process is known as well.
+    def test_dpi_is_read_from_the_dllcall_result(self):
+        # AutoIt does not write a by-reference parameter back into the
+        # variable that was passed in - read that way the DPI was 0 for
+        # every monitor. The value is in the returned array, at the index
+        # of its parameter.
         dpi = read_source(DPI_AWARENESS)
-        self.assertIn('"uint*", $iDpiX', dpi)
-        self.assertNotRegex(dpi, r'"uint\*",\s*0',
-                            "a literal out-parameter is a NULL pointer")
+        call = re.search(r"Local (\$\w+) = DllCall\(\"Shcore\.dll\", \"int\", "
+                         r"\"GetDpiForMonitor\"", dpi)
+        self.assertIsNotNone(call, "the DPI query must keep its result")
+        self.assertIn("Return " + call.group(1) + "[3]", dpi)
 
     def test_visualizer_reads_the_dpi_from_the_dpi_module(self):
         layout = read_source(VIS_LAYOUT)
@@ -128,6 +131,18 @@ class SourceGuardTests(unittest.TestCase):
         self.assertIn(
             "If UBound($g_aMonitorDetails) > $i And UBound($g_aMonitorDetails, 2) >= 6 Then",
             layout)
+
+    def test_visualizer_draws_by_the_awareness_of_the_process(self):
+        # A per-monitor aware process works on physical rectangles - scaled
+        # by the DPI scale, every scaled monitor would be drawn too large.
+        # Layout and label have to share the factor.
+        layout = read_source(VIS_LAYOUT)
+        self.assertIn(
+            "If $g_iDpiAwarenessMode = $DPI_AWARENESS_PER_MONITOR_V2 Then Return 1.0",
+            layout)
+        for text in (layout, read_source(ROOT / "src/modules/VisualizationDraw.au3")):
+            self.assertIn("_GetMonitorDrawScale(", text)
+            self.assertNotRegex(text, r"\$g_aMonitors\[\w+\]\[[01]\] \* \$g_aMonitorScaling")
 
 
     def test_visible_edge_has_a_single_source_of_truth(self):
@@ -177,6 +192,7 @@ class SourceGuardTests(unittest.TestCase):
                            re.DOTALL | re.IGNORECASE)
         self.assertIsNotNone(update)
         self.assertNotIn("_GetMonitors(", update.group(0))
+
 
 def main() -> int:
     loader = unittest.TestLoader()

@@ -20,9 +20,6 @@ from au3_symbol_rules import check_symbols
 
 
 class AnalyzerRuleTests(unittest.TestCase):
-    """A rule that never matches gives false confidence - every rule has to
-    fire on a synthetic violation and stay silent on correct code."""
-
     @staticmethod
     def _sample(source: str) -> Au3File:
         raw = b"\xef\xbb\xbf" + source.encode("utf-8")
@@ -30,17 +27,17 @@ class AnalyzerRuleTests(unittest.TestCase):
                        text=source, lines=source.splitlines(),
                        code=strip_code(source))
 
-    def test_dllcall_rule_flags_literal_out_parameter(self):
+    def test_dllcall_rule_flags_an_out_parameter_variable(self):
         broken = ('Func _Demo()\n'
-                  '    DllCall("x.dll", "int", "F", "uint*", 0)\n'
+                  '    Local $iValue = 0\n'
+                  '    DllCall("x.dll", "int", "F", "uint*", $iValue)\n'
                   'EndFunc\n')
         findings = check_dllcall_byref([self._sample(broken)])
-        self.assertEqual([f.code for f in findings], ["NEW001"])
+        self.assertEqual([f.code for f in findings], ["DLL001"])
 
-    def test_dllcall_rule_accepts_out_parameter_variable(self):
+    def test_dllcall_rule_accepts_a_literal_and_a_struct(self):
         good = ('Func _Demo()\n'
-                '    Local $iValue = 0\n'
-                '    DllCall("x.dll", "int", "F", "uint*", $iValue)\n'
+                '    Local $a = DllCall("x.dll", "int", "F", "uint*", 0, "struct*", $t)\n'
                 'EndFunc\n')
         self.assertEqual(check_dllcall_byref([self._sample(good)]), [])
 

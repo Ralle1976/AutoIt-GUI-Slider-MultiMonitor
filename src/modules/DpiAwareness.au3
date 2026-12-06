@@ -111,10 +111,13 @@ Func _GetDpiAwarenessName($iMode)
     EndSwitch
 EndFunc
 
-; Liefert den DPI eines Monitors (96 = 100% Skalierung).
+; Liefert den DPI, mit dem dieser Prozess den Monitor sieht (96 = 100%).
 ; 0 bedeutet "nicht ermittelbar" - dann greifen die Aufrufer auf ihre
-; Heuristik zurueck. GetDpiForMonitor liefert in einem DPI-unaware Prozess
-; die System-DPI - nach _InitDpiAwareness() stimmt der Wert pro Monitor.
+; Heuristik zurueck.
+; GetDpiForMonitor antwortet abhaengig von der Awareness des Prozesses:
+; per-monitor-aware die echte DPI des Monitors, system-aware die System-DPI
+; fuer jeden Monitor, unaware immer 96. Erst nach _InitDpiAwareness() sind
+; die Werte also pro Monitor aussagekraeftig.
 Func _GetMonitorDpi($iMonitor)
     ; Das Handle-Array ist 1-basiert und hat ohne gesammelte Handles nur die
     ; Zeile 0 - der letzte gueltige Index liegt vor UBound.
@@ -123,13 +126,15 @@ Func _GetMonitorDpi($iMonitor)
     Local $hMonitor = $g_aMonitorHandles[$iMonitor]
     If $hMonitor = 0 Then Return 0
 
-    Local $iDpiX = 0
-    Local $iDpiY = 0
-    DllCall("Shcore.dll", "int", "GetDpiForMonitor", "handle", $hMonitor, "int", 0, "uint*", $iDpiX, "uint*", $iDpiY)
+    ; AutoIt schreibt einen Ausgabeparameter nicht in die uebergebene
+    ; Variable zurueck - der Wert steht nur im Rueckgabe-Array, an der
+    ; Position seines Parameters. Ohne Shcore.dll (vor Windows 8.1) setzt
+    ; der Aufruf @error; eine Ablehnung der Funktion selbst nur das HRESULT.
+    Local $aDpi = DllCall("Shcore.dll", "int", "GetDpiForMonitor", "handle", $hMonitor, "int", 0, "uint*", 0, "uint*", 0)
     If @error Then Return 0
 
-    If $iDpiX <= 0 Then Return 0
-    Return $iDpiX
+    If $aDpi[0] <> 0 Then Return 0
+    Return $aDpi[3]
 EndFunc
 
 

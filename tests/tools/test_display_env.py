@@ -21,6 +21,7 @@ from display_env_model import (
     DPI_AWARENESS_UNAWARE,
     coordinate_scale,
     diff_layouts,
+    draw_scale,
     dpi_scale_factor,
     find_monitor_by_rect,
     is_point_in_monitors,
@@ -29,6 +30,7 @@ from display_env_model import (
     monitor_for_window_point,
     physical_virtual_width,
     reconcile,
+    reported_dpi,
     scale_monitor_rect,
     scale_monitors,
     scale_point,
@@ -257,12 +259,38 @@ class DpiScaleTests(unittest.TestCase):
         self.assertEqual(dpi_scale_factor(192), 2.0)
 
 
+class VisualizerDpiTests(unittest.TestCase):
+    def test_reported_dpi_depends_on_the_process(self):
+        for mode in (DPI_AWARENESS_PER_MONITOR, DPI_AWARENESS_PER_MONITOR_V2):
+            self.assertEqual(reported_dpi(mode, 144), 144)
+        self.assertEqual(reported_dpi(DPI_AWARENESS_SYSTEM, 144, system_dpi=120), 120)
+        self.assertEqual(reported_dpi(DPI_AWARENESS_UNAWARE, 144), 96)
+
+    def test_reported_dpi_is_uniform_outside_per_monitor(self):
+        # One common factor for a whole layout cannot distort its proportions.
+        for mode in (DPI_AWARENESS_UNAWARE, DPI_AWARENESS_SYSTEM):
+            answers = {reported_dpi(mode, dpi, system_dpi=120) for dpi in (96, 120, 144)}
+            self.assertEqual(len(answers), 1, mode)
+
+    def test_per_monitor_modes_draw_physical_size(self):
+        # Scaling an already physical rectangle draws the monitor too large.
+        for mode in (DPI_AWARENESS_PER_MONITOR, DPI_AWARENESS_PER_MONITOR_V2):
+            self.assertEqual(draw_scale(mode, 1.5), 1.0)
+
+    def test_other_modes_draw_by_the_seen_scale(self):
+        self.assertEqual(draw_scale(DPI_AWARENESS_SYSTEM, 1.5), 1.5)
+        self.assertEqual(draw_scale(DPI_AWARENESS_UNAWARE, 1.5), 1.5)
+
+    def test_missing_scale_draws_unchanged(self):
+        self.assertEqual(draw_scale(DPI_AWARENESS_UNAWARE, 0), 1.0)
+
+
 def main() -> int:
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
     for case in (FingerprintTests, DiffTests, ReconcileTests, FindByRectTests,
                  CoordinateScaleTests, ScaledGeometryTests, WindowPlacementTests,
-                 VirtualBoundsTests, DpiScaleTests):
+                 VirtualBoundsTests, DpiScaleTests, VisualizerDpiTests):
         suite.addTests(loader.loadTestsFromTestCase(case))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     return 0 if result.wasSuccessful() else 1

@@ -229,3 +229,33 @@ def monitor_for_window_point(monitors, window_center, scale):
 def dpi_scale_factor(dpi):
     """_GetMonitorScaleFactor(): UI scale of a monitor."""
     return dpi / DEFAULT_DPI
+
+
+def reported_dpi(awareness, monitor_dpi, system_dpi=DEFAULT_DPI):
+    """GetDpiForMonitor(): the DPI the API reports for one monitor.
+
+    The answer depends on the awareness of the *calling* process: a
+    per-monitor aware process gets the DPI the user set for that display, a
+    system aware process gets the system DPI for every monitor, an unaware
+    process always gets 96 - whatever the display is set to.
+    """
+    if awareness in (DPI_AWARENESS_PER_MONITOR, DPI_AWARENESS_PER_MONITOR_V2):
+        return monitor_dpi
+    if awareness == DPI_AWARENESS_SYSTEM:
+        return system_dpi
+    return DEFAULT_DPI
+
+
+def draw_scale(awareness, monitor_scale):
+    """_GetMonitorDrawScale(): factor between the monitor rectangle and the
+    size the visualizer draws it at.
+
+    A per-monitor aware process works on physical rectangles, so they are
+    drawn as they are. Otherwise the rectangles are virtualised and the
+    scale the process sees turns them into physical pixels.
+    """
+    if awareness in (DPI_AWARENESS_PER_MONITOR, DPI_AWARENESS_PER_MONITOR_V2):
+        return 1.0
+    if monitor_scale <= 0:
+        return 1.0
+    return monitor_scale

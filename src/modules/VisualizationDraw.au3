@@ -118,13 +118,15 @@ Func _DrawMonitors()
         ; Zeichne große Monitor-Nummer
         _DrawMonitorNumber($iOriginalIndex, $iX, $iY, $iW, $iH)
 
-        ; Zeichne Auflösung mit physischen und effektiven Werten
+        ; Zeichne Auflösung mit physischen und effektiven Werten - nativ in
+        ; derselben Groesse wie das gezeichnete Rechteck
+        Local $fDraw = _GetMonitorDrawScale($iOriginalIndex)
         Local $fScaling = $g_aMonitorScaling[$iOriginalIndex]
         If $fScaling <= 0 Then $fScaling = 1.0
 
         _DrawMonitorResolutionDetailed($iOriginalIndex, $iX, $iY, $iW, $iH, _
-                                       Int($g_aMonitors[$iOriginalIndex][0] * $fScaling), _
-                                       Int($g_aMonitors[$iOriginalIndex][1] * $fScaling), _
+                                       Int($g_aMonitors[$iOriginalIndex][0] * $fDraw), _
+                                       Int($g_aMonitors[$iOriginalIndex][1] * $fDraw), _
                                        $fScaling)
     Next
 EndFunc
@@ -196,58 +198,6 @@ Func _DrawMonitorNumber($iMonitor, $iX, $iY, $iW, $iH)
     _GDIPlus_StringFormatDispose($hFormat)
 EndFunc
 
-; Zeichnet die Monitor-Auflösung (Original-Version für Rückwärtskompatibilität)
-Func _DrawMonitorResolution($iMonitor, $iX, $iY, $iW, $iH)
-    Local $hFamily = _GetFontFamily()
-    Local $hFontSmall = _GDIPlus_FontCreate($hFamily, 10, 0)
-    Local $hFontTiny = _GDIPlus_FontCreate($hFamily, 8, 0)
-    Local $hBrush = _GDIPlus_BrushCreateSolid(0xDDFFFFFF) ; Etwas transparenter
-    Local $hBrushDim = _GDIPlus_BrushCreateSolid(0xAAFFFFFF) ; Noch transparenter
-    Local $hFormat = _GDIPlus_StringFormatCreate()
-    _GDIPlus_StringFormatSetAlign($hFormat, 1) ; Center
-
-    ; Effektive Auflösung (das was Windows sieht)
-    Local $sEffective = $g_aMonitors[$iMonitor][0] & " × " & $g_aMonitors[$iMonitor][1]
-
-    ; Native/Physische Auflösung und Skalierung
-    Local $sScaling = ""
-    Local $sNative = ""
-    If $g_aMonitorScaling[$iMonitor] > 1.0 Then
-        ; Berechne native Auflösung
-        Local $iNativeWidth = Int($g_aMonitors[$iMonitor][0] * $g_aMonitorScaling[$iMonitor])
-        Local $iNativeHeight = Int($g_aMonitors[$iMonitor][1] * $g_aMonitorScaling[$iMonitor])
-
-        $sScaling = Int($g_aMonitorScaling[$iMonitor] * 100) & "% Skalierung"
-        $sNative = "Nativ: " & $iNativeWidth & " × " & $iNativeHeight
-    Else
-        $sScaling = "100% (keine Skalierung)"
-    EndIf
-
-    ; Zeichne die Informationen untereinander
-    Local $iLineHeight = 15
-    Local $iStartY = $iY + $iH - 50
-
-    ; Zeile 1: Effektive Auflösung (größer)
-    Local $tLayout = _GDIPlus_RectFCreate($iX, $iStartY, $iW, $iLineHeight)
-    _GDIPlus_GraphicsDrawStringEx($g_hBackBuffer, $sEffective, $hFontSmall, $tLayout, $hFormat, $hBrush)
-
-    ; Zeile 2: Skalierung
-    $tLayout = _GDIPlus_RectFCreate($iX, $iStartY + $iLineHeight, $iW, $iLineHeight)
-    _GDIPlus_GraphicsDrawStringEx($g_hBackBuffer, $sScaling, $hFontTiny, $tLayout, $hFormat, $hBrushDim)
-
-    ; Zeile 3: Native Auflösung (wenn skaliert)
-    If $sNative <> "" Then
-        $tLayout = _GDIPlus_RectFCreate($iX, $iStartY + $iLineHeight * 2, $iW, $iLineHeight)
-        _GDIPlus_GraphicsDrawStringEx($g_hBackBuffer, $sNative, $hFontTiny, $tLayout, $hFormat, $hBrushDim)
-    EndIf
-
-    _GDIPlus_FontDispose($hFontSmall)
-    _GDIPlus_FontDispose($hFontTiny)
-    _GDIPlus_BrushDispose($hBrush)
-    _GDIPlus_BrushDispose($hBrushDim)
-    _GDIPlus_StringFormatDispose($hFormat)
-EndFunc
-
 ; Zeichnet detaillierte Monitor-Auflösung mit physischen Daten - verbesserte Lesbarkeit
 Func _DrawMonitorResolutionDetailed($iMonitor, $iX, $iY, $iW, $iH, $iPhysicalWidth, $iPhysicalHeight, $fScaling)
     Local $hFamily = _GetFontFamily()
@@ -267,13 +217,16 @@ Func _DrawMonitorResolutionDetailed($iMonitor, $iX, $iY, $iW, $iH, $iPhysicalWid
     ; Effektive Auflösung (das was Windows sieht)
     Local $sEffective = $g_aMonitors[$iMonitor][0] & " × " & $g_aMonitors[$iMonitor][1]
 
-    ; Skalierungsinfo
-    Local $sScaling = Int($fScaling * 100) & "% Skalierung"
-
-    ; Native/Physische Auflösung
+    ; Native/Physische Auflösung und Skalierung
+    Local $sScaling = ""
     Local $sNative = ""
     If $fScaling > 1.0 Then
-        $sNative = "Nativ: " & $iPhysicalWidth & " × " & $iPhysicalHeight
+        $sScaling = Int($fScaling * 100) & "% Skalierung"
+        ; Die native Auflösung steht nur dort, wo sie von der effektiven
+        ; abweicht - in einem per-monitor-aware Prozess ist sie identisch.
+        If $iPhysicalWidth <> $g_aMonitors[$iMonitor][0] Then
+            $sNative = "Nativ: " & $iPhysicalWidth & " × " & $iPhysicalHeight
+        EndIf
     Else
         $sScaling = "100% (keine Skalierung)"
     EndIf
