@@ -24,6 +24,12 @@ Global Const $SMOKE_EXECUTE_INFO = "dword cbSize; ulong fMask; hwnd hwnd; ptr lp
                                     "ptr hIconMonitor; ptr hProcess"
 Global Const $SMOKE_ENDED = 0                    ; WAIT_OBJECT_0
 Global Const $SMOKE_QUERY_LIMITED = 0x1000       ; PROCESS_QUERY_LIMITED_INFORMATION
+Global Const $SMOKE_SYSCOMMAND = 0x0112
+Global Const $SMOKE_SC_CLOSE = 0xF060
+Global Const $SMOKE_PROBE_TIMEOUT = 2000
+Global Const $SMOKE_THREAD_INFO = "dword cbSize; dword flags; hwnd hwndActive; hwnd hwndFocus; " & _
+                                  "hwnd hwndCapture; hwnd hwndMenuOwner; hwnd hwndMoveSize; " & _
+                                  "hwnd hwndCaret; long rcRect[4]"
 
 ; Starts an exe and returns the handle of its process, or nothing when
 ; Windows did not start it.
@@ -161,13 +167,58 @@ EndFunc
 ; otherwise why it did not - the call ends either way.
 Func _SmokeClick($hButton)
     If Not _SmokeAwake($hButton) Then Return "the button does not answer"
+    Return _SmokeSend($hButton, $SMOKE_CLICK, 0, $SMOKE_CLICK_TIMEOUT)
+EndFunc
 
-    Local $aSent = DllCall("user32.dll", "ulong_ptr", "SendMessageTimeoutW", "hwnd", $hButton, _
-                           "uint", $SMOKE_CLICK, "ptr", 0, "ptr", 0, "uint", $SMOKE_CLICK_FLAGS, _
-                           "uint", $SMOKE_CLICK_TIMEOUT, "ulong_ptr*", 0)
-    If @error Then Return "Windows did not take the click"
-    If $aSent[0] = 0 Then Return "the app took no click within " & $SMOKE_CLICK_TIMEOUT & " ms"
+; Sends a message to a window and waits for its answer, never longer than
+; given. Nothing when the window took the message; otherwise why it did not.
+Func _SmokeSend($hWnd, $iMsg, $iwParam, $iMilliseconds)
+    Local $aSent = DllCall("user32.dll", "ulong_ptr", "SendMessageTimeoutW", "hwnd", $hWnd, _
+                           "uint", $iMsg, "wparam", $iwParam, "lparam", 0, "uint", $SMOKE_CLICK_FLAGS, _
+                           "uint", $iMilliseconds, "ulong_ptr*", 0)
+    If @error Then Return "Windows did not take the message"
+    If $aSent[0] = 0 Then Return "the window took no message within " & $iMilliseconds & " ms"
     Return ""
+EndFunc
+
+; "yes" or "no"
+Func _SmokeYesNo($b)
+    If $b Then Return "yes"
+    Return "no"
+EndFunc
+
+; One line on how the thread of a window is doing: whether Windows counts
+; it as hung, whether it takes a message (WM_NULL asks for nothing), and
+; whether it is inside a move, a size or a menu.
+Func _SmokeThreadState($hWnd)
+    Local $sState = "hung=unknown"
+    Local $aHung = DllCall("user32.dll", "int", "IsHungAppWindow", "hwnd", $hWnd)
+    If Not @error Then $sState = "hung=" & $aHung[0]
+
+    Local $sAnswer = "unknown"
+    Local $sWhy = _SmokeSend($hWnd, 0, 0, $SMOKE_PROBE_TIMEOUT)
+    If $sWhy = "" Then
+        $sAnswer = "yes"
+    ElseIf StringInStr($sWhy, "within") Then
+        $sAnswer = "no"
+    EndIf
+    $sState &= ", takes a message: " & $sAnswer
+
+    Local $tInfo = DllStructCreate($SMOKE_THREAD_INFO)
+    DllStructSetData($tInfo, "cbSize", DllStructGetSize($tInfo))
+    Local $aThread = DllCall("user32.dll", "dword", "GetWindowThreadProcessId", "hwnd", $hWnd, "dword*", 0)
+    If @error Then Return $sState
+    Local $aInfo = DllCall("user32.dll", "int", "GetGUIThreadInfo", "dword", $aThread[0], _
+                           "ptr", DllStructGetPtr($tInfo))
+    If @error Then Return $sState & ", thread info: none"
+    If $aInfo[0] = 0 Then Return $sState & ", thread info: none"
+
+    ; GUI_INMOVESIZE = 2, GUI_INMENUMODE = 4, GUI_POPUPMENUMODE = 0x10
+    Local $iFlags = DllStructGetData($tInfo, "flags")
+    $sState &= ", flags " & $iFlags & ", moving: " & _SmokeYesNo(BitAND($iFlags, 2)) & _
+               ", menu: " & _SmokeYesNo(BitAND($iFlags, 0x14)) & _
+               ", capture: " & _SmokeYesNo(DllStructGetData($tInfo, "hwndCapture") <> 0)
+    Return $sState
 EndFunc
 
 ; Asks a window to close itself and does not wait for it. Nothing when the
@@ -180,26 +231,19 @@ Func _SmokeClose($hWnd)
     Return ""
 EndFunc
 
-; Prints what the app wrote to its log last - its way from the start to the
-; end -, twelve lines at most and without any path in it.
+; Prints what the app wrote to its log last - its way from the clicks to
+; the close -, twelve lines at most and without any path in it.
 Func _SmokeLog($sExe)
     Local $sLog = StringLeft($sExe, StringInStr($sExe, "\", 0, -1) - 1) & "\logs\gui-slider.log"
     Local $sText = FileRead($sLog)
     If $sText = "" Then Return
 
-    Local $aLines = StringSplit(StringStripCR($sText), @LF)
-    Local $sKeep = ""
-    For $i = 1 To $aLines[0]
-        If StringRegExp($aLines[$i], "gestartet|beendet|Beende Programm|Schlie|WARNING|ERROR|Modus") Then
-            $sKeep &= $aLines[$i] & @LF
-        EndIf
-    Next
-    If $sKeep = "" Then Return
-
-    Local $aKeep = StringSplit(StringTrimRight($sKeep, 1), @LF)
-    Local $iFrom = $aKeep[0] - 11
-    If $iFrom < 1 Then $iFrom = 1
-    For $i = $iFrom To $aKeep[0]
-        ConsoleWrite("[log] " & StringRegExpReplace($aKeep[$i], "[A-Za-z]:\\.*", "<path>") & @CRLF)
+    Local $aLines = StringSplit(StringStripWS(StringStripCR($sText), 2), @LF)
+    Local $iShown = 0
+    For $i = $aLines[0] To 1 Step -1
+        If $aLines[$i] = "" Then ContinueLoop
+        $iShown += 1
+        If $iShown > 12 Then ExitLoop
+        ConsoleWrite("[log] " & StringRegExpReplace($aLines[$i], "[A-Za-z]:\\.*", "<path>") & @CRLF)
     Next
 EndFunc

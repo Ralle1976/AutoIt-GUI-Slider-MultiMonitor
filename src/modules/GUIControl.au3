@@ -80,6 +80,8 @@ EndFunc
 
 ; Event: GUI schließen
 Func _OnClose()
+    _LogInfo("Schließen der GUI angefordert")
+
     ; Speichere Position wenn aktiviert
     Local $aBehavior = _GetBehaviorSettings()
     For $i = 0 To UBound($aBehavior) - 1

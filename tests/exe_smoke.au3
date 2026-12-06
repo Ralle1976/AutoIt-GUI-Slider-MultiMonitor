@@ -11,11 +11,13 @@
  folder. While another copy of the app runs, the new one reports that and the
  smoke prints [SKIP].
 
- Nothing but the copy the smoke started is moved or ended - the smoke keeps
- that copy's process handle from its start, and the copy is gone when the
- smoke ends: left running, it would block every later start of the app. When
- the app does not end with its main window, the smoke prints what the app
- still shows and what it wrote to its log last, and ends it anyway.
+ Nothing but the copies the smoke started are moved or ended - the smoke
+ keeps each copy's process handle from its start, and no copy is left when
+ the smoke ends: left running, it would block every later start of the app.
+ A first copy is only started and closed again; the close after the slides
+ has to work just the same. When the app does not end with its main window,
+ the smoke prints what its windows and their threads show and what the app
+ wrote to its log last, and ends it anyway.
 
      exe_smoke.au3 <compiled exe>
 
@@ -94,6 +96,52 @@ Func _SmokeClickRight($hMain)
     Return _TCheck($sWhy = "", "the click on the right button reached the app")
 EndFunc
 
+; Starts a copy, waits for its main window and asks it to close right away,
+; no click before. True when the copy ended with that: a close that fails
+; after the slides stands apart from one that never works.
+Func _SmokeFreshClose($sExe)
+    Local $hFresh = _SmokeStart($sExe)
+    If $hFresh = 0 Then Return False
+
+    Local $iFreshPid = _SmokeProcessId($hFresh)
+    Local $bEnded = False
+    Local $iState = _SmokeWait($iFreshPid, 10)
+    If $iState <> 1 Then
+        ConsoleWrite("[info] the fresh copy reached state " & $iState & ", windows:" & _SmokeWindows($iFreshPid) & @CRLF)
+    Else
+        Sleep(500)     ; the same pause the flow below gives the app
+        _SmokeClose(_SmokeWindow($SMOKE_MAIN, $iFreshPid))
+        Local $iEnded = _SmokeWaitEnded($hFresh, $SMOKE_CLOSE_TIMEOUT)
+        If $iEnded <> $SMOKE_ENDED Then
+            ConsoleWrite("[info] the fresh copy did not end - wait result " & $iEnded & ", windows:" & _
+                         _SmokeWindows($iFreshPid) & @CRLF)
+            _SmokeWhyOpen(_SmokeWindow($SMOKE_MAIN, $iFreshPid), 0)
+            _SmokeLog($sExe)
+        EndIf
+        $bEnded = ($iEnded = $SMOKE_ENDED)
+    EndIf
+
+    ; Whatever came of it, the copy does not stay behind
+    _SmokeEndApp($hFresh)
+    _WinAPI_CloseHandle($hFresh)
+    Return $bEnded
+EndFunc
+
+; Prints what the windows of the app and their threads show while the app
+; should have ended: whether they still take messages or hang in a move or
+; a menu loop.
+Func _SmokeWhyOpen($hMain, $hVisualizer)
+    ConsoleWrite("[info] main window: " & _SmokeThreadState($hMain) & @CRLF)
+    If $hVisualizer <> 0 Then
+        ConsoleWrite("[info] visualizer window: " & _SmokeThreadState($hVisualizer) & @CRLF)
+    EndIf
+    Local $aPos = WinGetPos($hMain)
+    If IsArray($aPos) Then
+        ConsoleWrite("[info] main window at " & $aPos[0] & "," & $aPos[1] & " " & $aPos[2] & "x" & $aPos[3] & _
+                     ", state " & WinGetState($hMain) & @CRLF)
+    EndIf
+EndFunc
+
 ; True when a window is at another place than before.
 Func _SmokeMoved($aBefore, $aAfter)
     If Not IsArray($aBefore) Or Not IsArray($aAfter) Then Return False
@@ -146,6 +194,13 @@ Local $iOthers = 0
 _SmokeCopies($sExe, $iOthers)
 ConsoleWrite("[info] smoke pid " & @AutoItPID & ", other copies of the app on this machine: " & $iOthers & @CRLF)
 
+_TCheck(_SmokeFreshClose($sExe), "a freshly started copy ended with its main window")
+Local $iFree = 0
+While _SmokeCopies($sExe, $iOthers) <> "" And $iFree < 20     ; the app must be free to start again
+    Sleep(250)
+    $iFree += 1
+WEnd
+
 Local $hApp = _SmokeStart($sExe)
 _TCheck($hApp <> 0, "the app started")
 If $hApp = 0 Then
@@ -196,6 +251,12 @@ Else
         If $iEnded <> $SMOKE_ENDED Then
             ConsoleWrite("[info] the app did not end - wait result " & $iEnded & ", windows of the app:" & _
                          _SmokeWindows($iPid) & @CRLF)
+            _SmokeWhyOpen($hMain, $hVisualizer)
+            ; Only a probe, the check below stays with the close request:
+            ; the way the close command of the window's menu would take
+            Local $sWhy = _SmokeSend($hMain, $SMOKE_SYSCOMMAND, $SMOKE_SC_CLOSE, $SMOKE_PROBE_TIMEOUT)
+            Local $iByCommand = _SmokeWaitEnded($hApp, $SMOKE_CLOSE_TIMEOUT)
+            ConsoleWrite("[info] SC_CLOSE: " & $sWhy & ", ended: " & _SmokeYesNo($iByCommand = $SMOKE_ENDED) & @CRLF)
         EndIf
         _TCheck($iEnded = $SMOKE_ENDED, "the app ended with its main window")
     EndIf
