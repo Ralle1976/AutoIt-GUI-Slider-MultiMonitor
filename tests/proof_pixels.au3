@@ -10,6 +10,9 @@
 #ce ----------------------------------------------------------------------------
 
 #include-once
+#include <GDIPlus.au3>
+#include "../SliderSystem.au3"
+#include "assert.au3"
 
 Global $g_sProofDir = @ScriptDir & "\output\proof"
 
@@ -63,6 +66,29 @@ Func _ProofRectShows($iX, $iY, $iW, $iH, $iExpected)
     $bShows = $bShows Or _ProofNear(_ProofPixel(Int($iX + $iW - 9), Int($iY + 8)), $iExpected)
     $bShows = $bShows Or _ProofNear(_ProofPixel(Int($iX + 8), Int($iY + $iH - 9)), $iExpected)
     Return $bShows Or _ProofNear(_ProofPixel(Int($iX + $iW - 9), Int($iY + $iH - 9)), $iExpected)
+EndFunc
+
+; A check of the colour of one pixel. A failed one writes the pixels around
+; it to the log: what stood there instead tells whether the drawing or the
+; check is wrong.
+Func _ProofShows($iX, $iY, $iExpected, $sName)
+    Local $bShows = _ProofNear(_ProofPixel($iX, $iY), $iExpected)
+    If Not $bShows Then
+        ConsoleWrite("[pixel] " & $sName & ": wanted " & StringRight(Hex($iExpected, 8), 6) & @CRLF)
+        _ProofDump($iX, $iY)
+    EndIf
+    Return _TCheck($bShows, $sName)
+EndFunc
+
+; The row and the column through a point, seven pixels each, as RRGGBB.
+Func _ProofDump($iX, $iY)
+    Local $sRow = "", $sColumn = ""
+    For $i = -3 To 3
+        $sRow &= " " & StringRight(Hex(_ProofPixel($iX + $i, $iY), 8), 6)
+        $sColumn &= " " & StringRight(Hex(_ProofPixel($iX, $iY + $i), 8), 6)
+    Next
+    ConsoleWrite("[pixel]   around " & $iX & "," & $iY & "   row: " & $sRow & @CRLF)
+    ConsoleWrite("[pixel]                      column: " & $sColumn & @CRLF)
 EndFunc
 
 ; Writes the back buffer to tests/output/proof/<name>.png
@@ -133,13 +159,22 @@ Func _ProofCheckMarker($iMonitor, $sSide)
     If $sSide = "" Then Return True
 
     Local $aEdge = _GetVisibleSliverRect($aMarker, $sSide, $g_iVisibleEdgePixels * $g_fScale)
-    If $sSide = $POS_LEFT Or $sSide = $POS_RIGHT Then
-        $iMidX = Int($aEdge[0] + $aEdge[2] / 2)
-    Else
-        $iMidY = Int($aEdge[1] + $aEdge[3] / 2)
+    Local $bEdge = False
+    For $i = 0 To 1
+        ; The strip is at least two pixels wide, so one of the two pixels from
+        ; its middle on lies completely in it, whatever fraction it starts at
+        If $sSide = $POS_LEFT Or $sSide = $POS_RIGHT Then
+            $bEdge = $bEdge Or _ProofNear(_ProofPixel(Int($aEdge[0] + $aEdge[2] / 2) + $i, $iMidY), $COLOR_MARKER_EDGE)
+        Else
+            $bEdge = $bEdge Or _ProofNear(_ProofPixel($iMidX, Int($aEdge[1] + $aEdge[3] / 2) + $i), $COLOR_MARKER_EDGE)
+        EndIf
+    Next
+    If Not $bEdge Then
+        ConsoleWrite("[pixel] marker " & $aMarker[0] & "," & $aMarker[1] & " " & $aMarker[2] & "x" & $aMarker[3] & _
+                     "   strip " & $aEdge[0] & "," & $aEdge[1] & " " & $aEdge[2] & "x" & $aEdge[3] & @CRLF)
+        _ProofDump(Int($aEdge[0] + $aEdge[2] / 2), Int($aEdge[1] + $aEdge[3] / 2))
     EndIf
-    _TCheck(_ProofNear(_ProofPixel($iMidX, $iMidY), $COLOR_MARKER_EDGE), _
-            "the visible edge is drawn at the " & $sSide & " side of the window")
+    _TCheck($bEdge, "the visible edge is drawn at the " & $sSide & " side of the window")
     Return True
 EndFunc
 
@@ -180,22 +215,23 @@ Func _ProofCheckSeam($iMonitor, $sSide)
 
     Local $iX = Int($aRects[$iMonitor][0] + $aRects[$iMonitor][2] / 2)
     Local $iY = Int($aRects[$iMonitor][1] + $aRects[$iMonitor][3] / 2)
+    ; The third pixel row of the edge: the border pens of the edge cover the
+    ; first two, a shadow still reaches here
     Switch $sSide
         Case $POS_TOP
-            ; The second row of the edge: the border pen covers the first
-            $iY = Int($aRects[$iMonitor][1]) + 1
+            $iY = Int($aRects[$iMonitor][1]) + 2
         Case $POS_BOTTOM
             $iY = Int($aRects[$iMonitor][1] + $aRects[$iMonitor][3]) - 2
         Case $POS_LEFT
-            $iX = Int($aRects[$iMonitor][0]) + 1
+            $iX = Int($aRects[$iMonitor][0]) + 2
         Case Else
             $iX = Int($aRects[$iMonitor][0] + $aRects[$iMonitor][2]) - 2
     EndSwitch
 
     Local $iExpected = $COLOR_WIN11_MONITOR
     If $iMonitor = $g_iCurrentScreenNumber Then $iExpected = $COLOR_WIN11_SELECTED
-    Return _TCheck(_ProofNear(_ProofPixel($iX, $iY), $iExpected), _
-                   "the " & $sSide & " edge of monitor " & $iMonitor & " is drawn without a shadow")
+    Return _ProofShows($iX, $iY, $iExpected, _
+                       "the " & $sSide & " edge of monitor " & $iMonitor & " is drawn without a shadow")
 EndFunc
 
 ; Moves the slider window to where the app parks it at a side: off the

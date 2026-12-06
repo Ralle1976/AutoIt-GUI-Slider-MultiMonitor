@@ -5,7 +5,7 @@
  real visualizer window, filled by the same functions the app uses - and
  checks the drawn pixels against the window they describe (proof_pixels.au3).
 
- capture_proof.au3          render: eight desk layouts drawn from synthetic
+ capture_proof.au3          render: nine desk layouts drawn from synthetic
                             monitor data, the same images on every machine
                             (the default; part of the gate)
  capture_proof.au3 live     live: the real desk of this machine, the window
@@ -37,6 +37,11 @@ Func _ProofRenderMode()
     ; Two monitors sharing an edge
     Local $aFlatSeam[8] = [1920, 1080, 0, 0, 1920, 1080, 1920, 0]
     Local $aSeam = _ProofDesk($aFlatSeam)
+
+    ; A small monitor to the left of a wide one, no gap: the left one has the
+    ; higher number, so its shadow falls on the wide one
+    Local $aFlatWest[8] = [2560, 1440, 2560, 0, 1920, 1080, 0, 0]
+    Local $aWest = _ProofDesk($aFlatWest)
 
     ; Twelve in a row: four rows of legend
     Local $aTwelve[12] = [1.0, 1.25, 1.5, 2.0, 1.0, 1.25, 1.5, 2.0, 1.0, 1.25, 1.5, 2.0]
@@ -77,6 +82,10 @@ Func _ProofRenderMode()
     _ProofRender("render-stacked", $aStack, $aMixed, 2, 1000, 400, "")
     _ProofCheckJoin(1, 2, False)
     _ProofCheckSeam(1, $POS_TOP)
+
+    _ProofRender("render-west-neighbour", $aWest, $aTwo, 1, 1200, 300, "")
+    _ProofCheckJoin(1, 2, False)
+    _ProofCheckSeam(1, $POS_LEFT)
 
     ; Parked at the edge the second monitor shares with the first: the body of
     ; the window hangs over the first, the visible edge lies on the second
@@ -176,5 +185,5 @@ If $sMode = "live" Then
     _ProofLiveMode()
 EndIf
 
-ConsoleWrite("=== Proof: the visualizer on eight desk layouts ===" & @CRLF)
+ConsoleWrite("=== Proof: the visualizer on nine desk layouts ===" & @CRLF)
 _ProofRenderMode()
