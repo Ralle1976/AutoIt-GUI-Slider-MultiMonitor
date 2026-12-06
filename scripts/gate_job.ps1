@@ -1,7 +1,7 @@
 # The complete gate of the GUI Slider, for a Windows machine with AutoIt and
 # Python.
 # It clones the branch, runs the offline check suite, the proof rendered and
-# live, six red runs (a change that has to turn the proof or the smoke red),
+# live, seven red runs (a change that has to turn the proof or the smoke red),
 # the builds of both architectures with the smoke of each - and pushes the
 # proof images to the job branch when they are strictly green.
 #
@@ -37,7 +37,7 @@ $script:TimedOut = $false
 $script:Push = ""
 $script:Apps = @()
 
-Say "JOB: gate, proof, six red runs, builds, exe smoke"
+Say "JOB: gate, proof, seven red runs, builds, exe smoke"
 $stale = @(Get-CimInstance Win32_Process -Filter "Name='GUI-Slider.exe'" | Where-Object { $_.ExecutablePath -like "*\gui-slider-gate-*\*" })
 Say ("STALE-GATE-APP: " + $stale.Count)
 foreach ($proc in $stale) { Stop-Tree $proc.ProcessId }
@@ -229,6 +229,18 @@ if (Set-Mutation "src\modules\Visualization.au3" $drawn '    _GDIPlus_GraphicsDr
 } else { $script:Keep = $true }
 Say ("RED-FRAME: " + $redframe + " (the handler draws the back buffer, live)")
 
+# Red run 7: the main window names a monitor one number off the number the
+# map draws on it - what counting the monitors from the left did on a desk
+# whose first monitor does not stand on the left. The live proof builds the
+# main window in its own process and reads the text of its label
+$rednumber = "skipped"
+$numbered = '    Local $sName = "Monitor " & $iMonitor'
+if (Set-Mutation "src\modules\MonitorDetection.au3" $numbered '    Local $sName = "Monitor " & ($iMonitor + 1)') {
+    $rednumber = Red-Run "red-number-live" $proofScript "live" 150 "^\[FAIL\] live: the main window numbers the monitor as the map does"
+    Undo-Mutation "src\modules\MonitorDetection.au3"
+} else { $script:Keep = $true }
+Say ("RED-NUMBER: " + $rednumber + " (the main window numbers the monitors one off, live)")
+
 $restored = @(git -C $repo status --short).Count
 Say ("RESTORED: " + $restored)
 Start-Sleep -Seconds 6
@@ -244,5 +256,5 @@ if ($script:Keep) {
     if (Test-Path $work) { $removed = $false }
 }
 if ($script:Push -eq "") { $script:Push = "none" }
-Say ("FINAL: git " + $git + " | gate " + $verdict + " au3check " + $clean + " tests " + $testsOk + " | render " + $render + $(if ($renderOk) { " green" } else { " NOT GREEN" }) + " | live " + $live + $(if ($liveOk) { " green" } else { " NOT GREEN" }) + " | red-draw " + $red + " | red-font " + $redfont + " | build " + $build + " | smoke " + $smoke + " | red-gui " + $redgui + " | red-repaint " + $redrepaint + " | red-frame " + $redframe + " | red-paint " + $redpaint + " | restored " + $restored + " | push " + $script:Push + " | stale-app " + $stale.Count + " left " + $left.Count + " work-removed " + $removed)
+Say ("FINAL: git " + $git + " | gate " + $verdict + " au3check " + $clean + " tests " + $testsOk + " | render " + $render + $(if ($renderOk) { " green" } else { " NOT GREEN" }) + " | live " + $live + $(if ($liveOk) { " green" } else { " NOT GREEN" }) + " | red-draw " + $red + " | red-font " + $redfont + " | build " + $build + " | smoke " + $smoke + " | red-gui " + $redgui + " | red-repaint " + $redrepaint + " | red-frame " + $redframe + " | red-number " + $rednumber + " | red-paint " + $redpaint + " | restored " + $restored + " | push " + $script:Push + " | stale-app " + $stale.Count + " left " + $left.Count + " work-removed " + $removed)
 exit 0

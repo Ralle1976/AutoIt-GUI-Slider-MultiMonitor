@@ -162,16 +162,8 @@ Func _UpdateMonitorInfo()
         If $g_iCurrentScreenNumber < 1 Then $g_iCurrentScreenNumber = 1
     EndIf
 
-    ; Zeige visuelle Position und Windows Display-Nummer
-    Local $iVisualIndex = _GetVisualMonitorIndex($g_iCurrentScreenNumber)
-    Local $iActualDisplay = _GetActualDisplayNumber($g_iCurrentScreenNumber)
-
-    Local $sDisplayText = "Monitor " & $iVisualIndex
-    If $iActualDisplay <> $g_iCurrentScreenNumber Then
-        $sDisplayText &= " (Display " & $iActualDisplay & ")"
-    EndIf
-
-    Local $sInfo = $sDisplayText
+    ; Der Name des Monitors wie in der Karte, dazu Position und Zustand
+    Local $sInfo = _GetMonitorName($g_iCurrentScreenNumber)
     $sInfo &= " | Position: " & $g_sWindowIsAt
     If $g_bWindowIsOut Then $sInfo &= " (Out)"
 
@@ -198,17 +190,7 @@ Func _UpdateCurrentMonitor()
     If $iNewMonitor <> $iOldMonitor And $iNewMonitor > 0 Then
         $g_iCurrentScreenNumber = $iNewMonitor
         _UpdateMonitorInfo()
-
-        ; Zeige visuelle Position und Windows Display-Nummer in der Statusmeldung
-        Local $iVisualIndex = _GetVisualMonitorIndex($g_iCurrentScreenNumber)
-        Local $iActualDisplay = _GetActualDisplayNumber($g_iCurrentScreenNumber)
-
-        Local $sMonitorText = "Monitor " & $iVisualIndex
-        If $iActualDisplay <> $g_iCurrentScreenNumber Then
-            $sMonitorText &= " (Display " & $iActualDisplay & ")"
-        EndIf
-
-        _UpdateStatus("Gewechselt zu " & $sMonitorText, 0x0080FF)
+        _UpdateStatus("Gewechselt zu " & _GetMonitorName($g_iCurrentScreenNumber), 0x0080FF)
     EndIf
 EndFunc
 
@@ -295,7 +277,7 @@ Func _FastMoveToMonitor($hWindow, $iTargetMonitor)
     $g_bWindowIsOut = False
     $g_sWindowIsAt = $POS_CENTER
 
-    _UpdateStatus("Schneller Wechsel zu Monitor " & $iTargetMonitor, 0x0080FF)
+    _UpdateStatus("Schneller Wechsel zu " & _GetMonitorName($iTargetMonitor), 0x0080FF)
     Return True
 EndFunc
 

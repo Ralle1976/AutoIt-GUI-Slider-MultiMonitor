@@ -262,15 +262,8 @@ Func _CreateTrayMenu()
     TrayItemSetOnEvent($idTrayAbout, "_TrayAbout")
     TrayItemSetOnEvent($idTrayExit, "_TrayExit")
 
-    ; Tray-Icon Tooltip mit visueller Position und Display-Nummer
-    Local $iVisualIndex = _GetVisualMonitorIndex($g_iCurrentScreenNumber)
-    Local $iActualDisplay = _GetActualDisplayNumber($g_iCurrentScreenNumber)
-
-    Local $sTooltip = "GUI Slider - Monitor " & $iVisualIndex
-    If $iActualDisplay <> $g_iCurrentScreenNumber Then
-        $sTooltip &= " (Display " & $iActualDisplay & ")"
-    EndIf
-    TraySetToolTip($sTooltip)
+    ; Tray-Icon Tooltip mit dem Namen des Monitors wie im Hauptfenster
+    TraySetToolTip("GUI Slider - " & _GetMonitorName($g_iCurrentScreenNumber))
 
     ; Zeige Tray-Icon
     TraySetState(1)

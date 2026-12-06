@@ -696,21 +696,16 @@ Func _SortMonitorsByPosition(ByRef $aMonitors)
     _LogDebug("Sortierung abgeschlossen")
 EndFunc
 
-; Gibt den visuellen Monitor-Index zurück (basierend auf Position von links nach rechts)
-Func _GetVisualMonitorIndex($iMonitor)
-    If $iMonitor < 1 Or $iMonitor > $g_iMonitorCount Then Return $iMonitor
-    
-    ; Zähle wie viele Monitore links von diesem Monitor sind
-    Local $iLeftCount = 0
-    Local $iThisX = $g_aMonitors[$iMonitor][2]
-    
-    For $i = 1 To $g_iMonitorCount
-        If $i <> $iMonitor And $g_aMonitors[$i][2] < $iThisX Then
-            $iLeftCount += 1
-        EndIf
-    Next
-    
-    Return $iLeftCount + 1 ; 1-basiert
+; Der Name eines Monitors in Texten an den Nutzer: die Nummer der
+; Monitor-Erkennung - sie steht auch auf dem Monitor in der Karte -,
+; dazu die Display-Nummer von Windows, wenn sie abweicht. Von links
+; gezählt nannte das Hauptfenster auf einem Desk, dessen erster Monitor
+; nicht links steht, einen anderen Monitor als die Karte.
+Func _GetMonitorName($iMonitor)
+    Local $sName = "Monitor " & $iMonitor
+    Local $iDisplay = _GetActualDisplayNumber($iMonitor)
+    If $iDisplay <> $iMonitor Then $sName &= " (Display " & $iDisplay & ")"
+    Return $sName
 EndFunc
 
 ; Gibt die tatsächliche Display-Nummer zurück (aus Windows Device Name)

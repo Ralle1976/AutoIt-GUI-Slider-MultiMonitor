@@ -19,6 +19,7 @@
 #include "../src/modules/MainWindow.au3"
 #include "assert.au3"
 #include "control_text.au3"
+#include "proof_pixels.au3"
 
 ; Texts of the configuration dialog that do not fit; set by the timer
 ; function that measures the dialog while it is open
@@ -69,4 +70,42 @@ Func _ProofMainWindow()
     _TCheck($iMisfits = 0, "live: the texts of the main window fit their controls")
     GUIDelete($g_hMainGUI)
     $g_hMainGUI = 0
+EndFunc
+
+; The main window names a monitor the way the map does: by the number of
+; the detection, the one the map draws on the monitor. Counted from the
+; left instead, the window named another monitor than the map did - on a
+; desk like this one, whose first monitor stands in the middle.
+Func _ProofMonitorNumber()
+    Local $aDesk = $g_aMonitors
+    Local $iCount = $g_iMonitorCount
+    Local $iCurrent = $g_iCurrentScreenNumber
+    Local $sAt = $g_sWindowIsAt
+    Local $bOut = $g_bWindowIsOut
+
+    ; Monitor 1 in the middle, monitor 2 to its left, monitor 3 to its right
+    Local $aFlat[12] = [1920, 1080, 1920, 0, 1920, 1080, 0, 0, 1920, 1080, 3840, 0]
+    $g_aMonitors = _ProofDesk($aFlat)
+    $g_iMonitorCount = 3
+    $g_iCurrentScreenNumber = 1
+    $g_sWindowIsAt = $POS_CENTER
+    $g_bWindowIsOut = False
+
+    Local $sLabel = ""
+    If _CreateMainGUI() Then
+        GUISetState(@SW_SHOW, $g_hMainGUI)
+        _UpdateMonitorInfo()
+        $sLabel = GUICtrlRead($g_idLblMonitorInfo)
+        GUIDelete($g_hMainGUI)
+        $g_hMainGUI = 0
+    EndIf
+
+    $g_aMonitors = $aDesk
+    $g_iMonitorCount = $iCount
+    $g_iCurrentScreenNumber = $iCurrent
+    $g_sWindowIsAt = $sAt
+    $g_bWindowIsOut = $bOut
+
+    ConsoleWrite("[info] main window on monitor 1, the one in the middle of three: " & $sLabel & @CRLF)
+    _TCheck($sLabel = "Monitor 1 | Position: " & $POS_CENTER, "live: the main window numbers the monitor as the map does")
 EndFunc

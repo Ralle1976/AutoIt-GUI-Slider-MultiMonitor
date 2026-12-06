@@ -201,12 +201,6 @@ def slide_in_position(monitors, index, x, y, w, h, direction, parked=None):
     raise ValueError(direction)
 
 
-def visual_index(monitors, index):
-    """_GetVisualMonitorIndex(): 1-based order from left to right."""
-    this_x = monitors[index - 1][0]
-    return sum(1 for m in monitors if m[0] < this_x) + 1
-
-
 def clamp_into_monitor(monitor, x, y, win_w, win_h):
     """_SmartMoveToMonitor(): _Max(left, _Min(target, left + width - win_w)).
 

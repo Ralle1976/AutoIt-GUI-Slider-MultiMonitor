@@ -4,7 +4,7 @@
 The model in geometry_model.py is the specification the AutoIt sources are
 checked against - these tests pin down its own semantics: hit testing on
 shared edges, neighbour detection, virtual desktop bounds with negative
-coordinates, monitor ordering and clamping.
+coordinates and clamping.
 
 Run:  python tests/tools/test_geometry_model.py
 """
@@ -17,7 +17,6 @@ from geometry_model import (
     DIRECTIONS, LAYOUTS, VISIBLE_PX, WINDOW,
     clamp_into_monitor, has_adjacent, is_out_of_bounds, monitor_at_point,
     nearest_monitor, slide_out_position, virtual_bounds, visible_sliver,
-    visual_index,
 )
 
 class HitTestTests(unittest.TestCase):
@@ -97,20 +96,6 @@ class VirtualDesktopTests(unittest.TestCase):
         self.assertTrue(is_out_of_bounds(monitors, 0, -9000, 400, 300))
 
 
-class OrderingTests(unittest.TestCase):
-    def test_visual_index_counts_left_neighbours(self):
-        monitors = LAYOUTS["three_screens_negative"]
-        # Windows index 1 is physically left-most here
-        self.assertEqual(visual_index(monitors, 1), 1)
-        self.assertEqual(visual_index(monitors, 2), 2)
-        self.assertEqual(visual_index(monitors, 3), 3)
-
-    def test_visual_index_with_reversed_windows_order(self):
-        monitors = [(0, 0, 2560, 1440), (-1920, 0, 1920, 1080)]
-        self.assertEqual(visual_index(monitors, 1), 2)
-        self.assertEqual(visual_index(monitors, 2), 1)
-
-
 class ClampTests(unittest.TestCase):
     def test_target_is_clamped_into_the_monitor(self):
         monitor = (-1920, 0, 1920, 1080)
@@ -134,7 +119,7 @@ class ClampTests(unittest.TestCase):
 def main() -> int:
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
-    for case in (HitTestTests, AdjacencyTests, VirtualDesktopTests, OrderingTests, ClampTests):
+    for case in (HitTestTests, AdjacencyTests, VirtualDesktopTests, ClampTests):
         suite.addTests(loader.loadTestsFromTestCase(case))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     return 0 if result.wasSuccessful() else 1
