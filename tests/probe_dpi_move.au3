@@ -54,10 +54,14 @@ For $i = 1 To $aMonitors[0][0]
     Sleep(800)
 
     Local $aPos = WinGetPos($hGUI)
-    Local $aRect = ControlGetPos($hGUI, $lbl)
+    ; GUICtrlCreateLabel liefert die Nummer des Controls, nicht sein Fenster
+    Local $hLabel = ControlGetHandle($hGUI, "", $lbl)
+    Local $aRect = 0
+    If $hLabel <> 0 Then $aRect = ControlGetPos($hGUI, $hLabel)
     Local $iTextWidth = 0
     Local $iTextHeight = 0
-    Local $bMeasured = _ControlTextSize($lbl, "Multi-Monitor Slider", $iTextWidth, $iTextHeight)
+    Local $bMeasured = False
+    If $hLabel <> 0 Then $bMeasured = _ControlTextSize($hLabel, "Multi-Monitor Slider", $iTextWidth, $iTextHeight)
 
     ConsoleWrite("PROBE: monitor " & $i & ": " & $iWidth & "x" & $iHeight & _
                  " at " & $iLeft & "," & $iTop & _
