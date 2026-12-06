@@ -68,9 +68,27 @@ For $i = 1 To $aMonitors[0][0]
                  " monitordpi=" & _GetMonitorDpi($i) & _
                  " windowdpi=" & _WindowDpi($hGUI) & _
                  " window=" & $aPos[2] & "x" & $aPos[3] & _
-                 " label=" & $aRect[2] & "x" & $aRect[3] & " handle=" & $hLabel & _
+                 " label=" & $aRect[2] & "x" & $aRect[3] & _
                  " text=" & $iTextWidth & "x" & $iTextHeight & _
                  " measured=" & $bMeasured & @CRLF)
+
+    ; Die Schrift neu auf diesem Monitor: waechst sie mit der DPI des
+    ; Monitors, in dem das Fenster steht?
+    GUICtrlSetFont($hLabel, 16, 800, 0, "Arial")
+    Sleep(200)
+    Local $iPointsWidth = 0
+    Local $iPointsHeight = 0
+    _ControlTextSize($hLabel, "Multi-Monitor Slider", $iPointsWidth, $iPointsHeight)
+
+    ; Eine negative Groesse ist eine Hoehe in Pixeln
+    GUICtrlSetFont($hLabel, -32, 800, 0, "Arial")
+    Sleep(200)
+    Local $iPixelsWidth = 0
+    Local $iPixelsHeight = 0
+    _ControlTextSize($hLabel, "Multi-Monitor Slider", $iPixelsWidth, $iPixelsHeight)
+
+    ConsoleWrite("PROBE: monitor " & $i & ": font in points " & $iPointsWidth & "x" & $iPointsHeight & _
+                 " font in pixels(-32) " & $iPixelsWidth & "x" & $iPixelsHeight & @CRLF)
 Next
 
 ; The same window, created on the monitor with the smallest scaling: does it
