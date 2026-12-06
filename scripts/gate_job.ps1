@@ -1,4 +1,5 @@
-# The complete gate of the GUI Slider, for a Windows machine with AutoIt.
+# The complete gate of the GUI Slider, for a Windows machine with AutoIt and
+# Python.
 # It clones the branch, runs the offline check suite, the proof rendered and
 # live, six red runs (a change that has to turn the proof or the smoke red),
 # the builds of both architectures with the smoke of each - and pushes the
@@ -53,8 +54,25 @@ foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
 if ($autoit -eq "") { Say "NO-AUTOIT"; Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue; exit 1 }
 $autoitExe = Join-Path $autoit "AutoIt3.exe"
 $aut2exe = Join-Path $autoit "Aut2Exe\Aut2exe.exe"
+# Python: on the path, or where its installer puts it - for this user, or
+# for the machine. A worker started as a service has a path without the
+# entries of the user.
 $python = (Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
-if (-not $python) { $python = "python" }
+$pythonFrom = "the path"
+if (-not $python) {
+    $pythonFrom = "nowhere"
+    $roots = @()
+    if ($env:LOCALAPPDATA) { $roots += (Join-Path $env:LOCALAPPDATA "Programs\Python") }
+    foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) { if ($root) { $roots += $root } }
+    $installs = @()
+    foreach ($root in $roots) { $installs += @(Get-ChildItem $root -Directory -Filter "Python3*" -ErrorAction SilentlyContinue | Sort-Object Name) }
+    foreach ($dir in $installs) {
+        $candidate = Join-Path $dir.FullName "python.exe"
+        if (Test-Path $candidate) { $python = $candidate; $pythonFrom = "an install folder of this user or the machine" }
+    }
+}
+if (-not $python) { Say "NO-PYTHON: neither on the path nor in an install folder"; Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue; exit 1 }
+Say ("PYTHON: found through " + $pythonFrom + ", " + (Clean ((& $python --version 2>&1) -join " ")))
 $name = git -C $repo log -1 --format=%an
 $mail = git -C $repo log -1 --format=%ae
 Say ("AUTOIT: " + (Get-Item $autoitExe).VersionInfo.ProductVersion)
