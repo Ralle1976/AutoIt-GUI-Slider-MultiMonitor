@@ -52,7 +52,7 @@ ConsoleWrite("PROBE: after _UpdateStatus: '" & ControlGetText($g_hMainGUI, "", $
 ; And the way of the app at the start
 _ShowGUI()
 Sleep(400)
-RefreshMainGuiFonts()
+_RefreshMainGuiFonts()
 ConsoleWrite("PROBE: after _ShowGUI: '" & ControlGetText($g_hMainGUI, "", $sID) & "'" & @CRLF)
 ConsoleWrite("PROBE: the status number now: " & $g_idLblStatus & @CRLF)
 
@@ -65,7 +65,7 @@ ConsoleWrite("PROBE: measured: " & $bMeasured & " " & $iWidth & "x" & $iHeight &
 ; The way of the app: the window on the monitor with 200 %
 _CenterOnMonitor($g_hMainGUI, 1)
 Sleep(600)
-_RefreshMainGuiFonts()
+__RefreshMainGuiFonts()
 Sleep(300)
 Local $aAfter = ControlGetPos($g_hMainGUI, "", $sID)
 ConsoleWrite("PROBE: after the move: " & $aAfter[0] & "," & $aAfter[1] & " " & _
