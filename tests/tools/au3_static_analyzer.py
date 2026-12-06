@@ -24,6 +24,8 @@ checks what actually breaks this project:
 * slide cycle   - park / slide-in lifecycle, single public _SliderSystem_* API
 * display env   - DPI awareness and runtime monitor layout changes
 * tray menu     - every tray item must reach its handler (OnEvent mode)
+* frame         - the key of a frame names every input of the picture, and
+                  the update draws only when the key changed
 * hygiene       - no build artifacts, secrets, local user paths or PII
 
 Exit code 0 means every ERROR-level check passed.
@@ -38,6 +40,7 @@ import sys
 
 from au3_parser import build_programs, load_files
 from au3_file_rules import check_declaration_order, check_file_symbols
+from au3_frame_rule import check_frame_key, check_frame_wiring
 from au3_rules import (
     check_blocks, check_devinfo, check_dllcall_byref, check_duplicate_includes,
     check_encoding, check_file_sizes, check_gdi_balance,
@@ -78,6 +81,8 @@ def main() -> int:
     issues += check_dpi_awareness(files, by_rel)
     issues += check_monitor_change(files, by_rel)
     issues += check_tray_menu(programs, by_rel)
+    issues += check_frame_key(files, by_rel)
+    issues += check_frame_wiring(files, by_rel)
     issues += check_hygiene(files)
     issues += check_file_sizes(files)
 

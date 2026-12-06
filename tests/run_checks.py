@@ -19,6 +19,8 @@ Steps:
       of a single file)
   12. park / slide-in lifecycle and public API guard self-tests
   13. tray menu guard self-tests (OnEvent mode, exit item of the app)
+  14. frame guard self-tests (the key of a frame names every input of the
+      picture; the update draws only when the key changed)
 
 Everything runs offline and is deterministic. Exit code 0 means all green.
 """
@@ -128,6 +130,11 @@ def main() -> int:
         "tray guard tests",
         run("Tray menu guard self-tests",
             [sys.executable, str(TOOLS / "test_tray_guard.py")])))
+
+    results.append((
+        "frame guard tests",
+        run("Frame key guard self-tests",
+            [sys.executable, str(TOOLS / "test_frame_rule.py")])))
 
     print()
     print("=" * 70)

@@ -22,8 +22,9 @@ face of its left button where the image shows it (smoke_main.au3). And a
 slide has to end where it should: the window is at rest when it stopped
 moving for half a second, not when two samples happened to agree.
 
- Before anything moves the smoke prints what the app costs at rest: its
- processor time over two seconds, a line of information without a check.
+Before anything moves the smoke measures what the app costs at rest: its
+processor time over ten seconds, at most 2 per cent of one core. While the
+visualizer still drew at every update, a gate measured it at 5 to 7.
 
  Both clicks on the right button go the same way (smoke_click.au3).
 
@@ -61,6 +62,8 @@ Global Const $SMOKE_FAILED = "Fehler"           ; the dialog of a failed start
 Global Const $SMOKE_CLOSE_TIMEOUT = 5000
 Global Const $SMOKE_SLIDE_TIMEOUT = 6000
 Global Const $SMOKE_REST_TIME = 500             ; a window is at rest after this time without moving
+Global Const $SMOKE_IDLE_MS = 10000             ; the time the app is left alone for the check of its cost at rest
+Global Const $SMOKE_IDLE_MAX = 2                ; per cent of one core the app may cost at rest
 Global Const $SMOKE_HOTKEYS[7] = ["SlideLeft", "SlideRight", "SlideUp", "SlideDown", _
                                   "ToggleSlide", "CenterWindow", "RecoverWindow"]
 
@@ -87,6 +90,22 @@ EndFunc
 Func _SmokeRemoveSettings($sPath)
     FileDelete($sPath)
     DirRemove(StringLeft($sPath, StringInStr($sPath, "\", 0, -1) - 1))
+EndFunc
+
+; The app costs at most $iMaxShare per cent of one core while nothing moves.
+; An app that only waits for its keys and its mouse stays clearly below.
+Func _SmokeIdleCheck($iPid, $iMilliseconds, $iMaxShare)
+    Local $sName = "the app at rest costs at most " & $iMaxShare & " % of one core"
+    Local $iWall = 0
+    Local $iUsed = _SmokeIdleMs($iPid, $iMilliseconds, $iWall)
+    If $iUsed < 0 Then
+        _TCheck(False, $sName & " (Windows did not tell the processor time)")
+        Return
+    EndIf
+
+    ConsoleWrite("[info] idle: the app used " & $iUsed & " ms of processor time in " & Round($iWall) & _
+                 " ms at rest, " & Round(100 * $iUsed / $iWall, 1) & " % of one core" & @CRLF)
+    _TCheck(100 * $iUsed / $iWall <= $iMaxShare, $sName)
 EndFunc
 
 ; Waits for the app to show where it got: 1 when its main window appeared
@@ -275,7 +294,7 @@ Else
         ConsoleWrite("[info] main window " & _SmokeAt(WinGetPos($hMain)) & " pixel, visualizer " & _
                      _SmokeAt(WinGetPos($hVisualizer)) & @CRLF)
         Sleep(500)     ; the frame the app draws first
-        _SmokeIdleInfo($iPid, 2000)
+        _SmokeIdleCheck($iPid, $SMOKE_IDLE_MS, $SMOKE_IDLE_MAX)
 
         ; The visualizer gets its map by being drawn into. It must not be
         ; left without it when Windows asks it to draw itself again - as it

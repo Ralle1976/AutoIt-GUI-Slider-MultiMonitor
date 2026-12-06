@@ -87,8 +87,10 @@ Func _ProofRepaint($sWhen, $bMidFrame)
     _WinAPI_DeleteDC($hMemoryDC)
     _WinAPI_ReleaseDC($g_hVisualizerGUI, $hWindowDC)
 
-    ; The frame is drawn again: back buffer and window are whole
-    If $bMidFrame Then _UpdateVisualization()
+    ; The frame is drawn again - directly, not through the update: nothing
+    ; changed since the last frame, and the update leaves a picture it drew
+    ; before. So back buffer and window are whole
+    If $bMidFrame Then _DrawVisualization()
 
     Local $sInfo = "[info] repaint " & $sWhen & ": the handler answered " & $iAnswer & ", " & $iShown & " of " & $iOpaque & _
                    " opaque points of the grid show " & $sShown

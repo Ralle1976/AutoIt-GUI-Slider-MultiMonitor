@@ -86,25 +86,22 @@ Func _SmokeEndApp($hProcess)
     Return _SmokeWaitEnded($hProcess, 3000) = $SMOKE_ENDED
 EndFunc
 
-; What a process costs while nothing moves, as a line of information: its
-; processor time over a time at rest. No check - how much is too much is
-; the buyer's call.
-Func _SmokeIdleInfo($iPid, $iMilliseconds)
-    Local $sInfo = "idle: the processor time of the app was not read"
+; What a process costs while nothing moves: its processor time over a time at
+; rest, in milliseconds. The time that passed goes to $iWall. -1 when Windows
+; does not tell.
+Func _SmokeIdleMs($iPid, $iMilliseconds, ByRef $iWall)
+    $iWall = 0
     Local $hProcess = _WinAPI_OpenProcess($SMOKE_QUERY_LIMITED, 0, $iPid)
-    If $hProcess <> 0 Then
-        Local $iBefore = _SmokeProcessorMs($hProcess)
-        Local $iTimer = TimerInit()
-        Sleep($iMilliseconds)
-        Local $iWall = TimerDiff($iTimer)
-        Local $iAfter = _SmokeProcessorMs($hProcess)
-        _WinAPI_CloseHandle($hProcess)
-        If $iBefore >= 0 And $iAfter >= 0 Then
-            $sInfo = "idle: the app used " & ($iAfter - $iBefore) & " ms of processor time in " & Round($iWall) & _
-                     " ms at rest, " & Round(100 * ($iAfter - $iBefore) / $iWall, 1) & " % of one core"
-        EndIf
-    EndIf
-    ConsoleWrite("[info] " & $sInfo & @CRLF)
+    If $hProcess = 0 Then Return -1
+
+    Local $iBefore = _SmokeProcessorMs($hProcess)
+    Local $iTimer = TimerInit()
+    Sleep($iMilliseconds)
+    $iWall = TimerDiff($iTimer)
+    Local $iAfter = _SmokeProcessorMs($hProcess)
+    _WinAPI_CloseHandle($hProcess)
+    If $iBefore < 0 Or $iAfter < 0 Then Return -1
+    Return $iAfter - $iBefore
 EndFunc
 
 ; The processor time of the process behind a handle so far, in milliseconds;

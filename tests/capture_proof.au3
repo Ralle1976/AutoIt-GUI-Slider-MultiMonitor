@@ -16,7 +16,9 @@
                             belong to this script (proof_windows.au3) - and
                             the visualizer asked to draw itself again, after
                             a frame and in the middle of one
-                            (proof_repaint.au3)
+                            (proof_repaint.au3) - and what it does at rest:
+                            nothing, as long as its picture does not change
+                            (proof_frame.au3)
 
  The images go to tests/output/proof/. Nothing but the windows of this
  script is drawn or read.
@@ -30,6 +32,7 @@
 #include "proof_text.au3"
 #include "proof_windows.au3"
 #include "proof_repaint.au3"
+#include "proof_frame.au3"
 
 Func _ProofRenderMode()
     Local $aTwo[2] = [1.0, 1.0]
@@ -248,6 +251,7 @@ Func _ProofLiveMode()
     If IsArray($aWindow) Then $sWindow = $aWindow[0] & "x" & $aWindow[1]
     ConsoleWrite("[info] visualizer factor " & $g_fVisFactor & ": image " & _GDIPlus_ImageGetWidth($g_hBitmap) & _
                  "x" & _GDIPlus_ImageGetHeight($g_hBitmap) & " pixel, window " & $sWindow & @CRLF)
+    _ProofFrameAtRest()
 
     Local $iCount = $g_aMonitors[0][0]
     Local $iStart = _SliderSystem_GetCurrentMonitor()

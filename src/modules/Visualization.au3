@@ -11,6 +11,7 @@
 #include "WindowPlacement.au3"
 #include "VisualizationLayout.au3"
 #include "VisualizationDraw.au3"
+#include "VisualizationFrame.au3"
 
 ; ==========================================
 ; Windows 11 Style Monitor Visualisierung - Steuerung
@@ -21,6 +22,8 @@
 ; (600x400). Fenster, Bild und Schriften tragen die Anzeigeskalierung des
 ; Monitors: $g_fVisFactor streckt das Bild, die Welt-Transformation streckt
 ; die Formen mit; Texte zeichnet VisualizationDraw.au3 in Pixeln ohne sie.
+; Ein Update zeichnet nur, wenn sich der Frame geändert hat: sein Schlüssel
+; steht in VisualizationFrame.au3.
 
 Global $g_bGDIPlusStarted = False
 
@@ -147,7 +150,16 @@ Func _UpdateVisualization()
         EndIf
     EndIf
 
+    ; Gezeichnet wird nur, wenn sich etwas im Bild geändert hat. Die Schleife
+    ; fragt zehnmal in der Sekunde, und jeder ihrer Frames kostete in Ruhe
+    ; 5 bis 7 % eines Kerns. Der Schlüssel nennt alles, wovon das Bild
+    ; abhängt (VisualizationFrame.au3). Er wird vor dem Zeichnen genommen und
+    ; danach gemerkt: Er beschreibt nie einen Zustand, den das Bild nicht
+    ; zeigt. Was sich danach ändert, zeichnet der nächste Aufruf.
+    Local $sFrame = _VisualFrameKey()
+    If $sFrame = $g_sVisualFrameDrawn Then Return
     _DrawVisualization()
+    $g_sVisualFrameDrawn = $sFrame
 EndFunc
 
 ; Schließt die Visualisierung
@@ -184,8 +196,10 @@ Func _CloseVisualization()
         $g_bGDIPlusStarted = False
     EndIf
 
-    ; Der nächste Start misst die Anzeigeskalierung neu
+    ; Der nächste Start misst die Anzeigeskalierung neu und hat noch kein
+    ; gezeichnetes Bild
     $g_fVisFactor = 0
+    $g_sVisualFrameDrawn = ""
 EndFunc
 
 ; Click-Handler für Visualizer

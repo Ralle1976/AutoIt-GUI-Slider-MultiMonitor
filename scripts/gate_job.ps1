@@ -1,7 +1,7 @@
 # The complete gate of the GUI Slider, for a Windows machine with AutoIt and
 # Python.
 # It clones the branch, runs the offline check suite, the proof rendered and
-# live, eight red runs (a change that has to turn the proof or the smoke red),
+# live, nine red runs (a change that has to turn the proof or the smoke red),
 # the builds of both architectures with the smoke of each - and pushes the
 # proof images to the job branch when they are strictly green.
 #
@@ -255,6 +255,23 @@ if (Set-Mutation "src\modules\MainWindow.au3" '_ScaleGui(80), _ScaleGui(60), _Sc
 Undo-Mutation "src\modules\MainWindow.au3"
 Say ("RED-BUTTONS: " + $redbuttons + " (three buttons outside the window, smoke)")
 
+# Red run 9: the visualizer draws a frame at every update again, as it did
+# while the compiled app cost 5 to 7 per cent of one core at rest. The live
+# proof puts a colour into both bitmaps that no frame draws - it has to be
+# drawn away - and the smoke measures the compiled app for ten seconds
+$redrest = "skipped"
+$compared = '    If $sFrame = $g_sVisualFrameDrawn Then Return'
+if (Set-Mutation "src\modules\Visualization.au3" $compared ('    ; ' + $compared.Trim())) {
+    $restLive = Red-Run "red-rest-live" $proofScript "live" 150 "^\[FAIL\] live: at rest, \d+ updates draw no frame"
+    $exe = Join-Path $redDir "rest\GUI-Slider.exe"
+    if ((Build-Exe "build-red-rest" $exe "/x64") -eq "ok") {
+        $restSmoke = Red-Run "red-rest-smoke" $smokeScript ('"' + $exe + '"') 240 "^\[FAIL\] the app at rest costs at most"
+    } else { $restSmoke = "not built" }
+    Undo-Mutation "src\modules\Visualization.au3"
+    $redrest = "live " + $restLive + " | smoke " + $restSmoke
+} else { $script:Keep = $true }
+Say ("RED-REST: " + $redrest + " (a frame at every update, live and smoke)")
+
 $restored = @(git -C $repo status --short).Count
 Say ("RESTORED: " + $restored)
 Start-Sleep -Seconds 6
@@ -270,5 +287,5 @@ if ($script:Keep) {
     if (Test-Path $work) { $removed = $false }
 }
 if ($script:Push -eq "") { $script:Push = "none" }
-Say ("FINAL: git " + $git + " | gate " + $verdict + " au3check " + $clean + " tests " + $testsOk + " | render " + $render + $(if ($renderOk) { " green" } else { " NOT GREEN" }) + " | live " + $live + $(if ($liveOk) { " green" } else { " NOT GREEN" }) + " | red-draw " + $red + " | red-font " + $redfont + " | build " + $build + " | smoke " + $smoke + " | red-gui " + $redgui + " | red-repaint " + $redrepaint + " | red-frame " + $redframe + " | red-number " + $rednumber + " | red-buttons " + $redbuttons + " | red-paint " + $redpaint + " | restored " + $restored + " | push " + $script:Push + " | stale-app " + $stale.Count + " left " + $left.Count + " work-removed " + $removed)
+Say ("FINAL: git " + $git + " | gate " + $verdict + " au3check " + $clean + " tests " + $testsOk + " | render " + $render + $(if ($renderOk) { " green" } else { " NOT GREEN" }) + " | live " + $live + $(if ($liveOk) { " green" } else { " NOT GREEN" }) + " | red-draw " + $red + " | red-font " + $redfont + " | build " + $build + " | smoke " + $smoke + " | red-gui " + $redgui + " | red-repaint " + $redrepaint + " | red-frame " + $redframe + " | red-number " + $rednumber + " | red-buttons " + $redbuttons + " | red-paint " + $redpaint + " | red-rest " + $redrest + " | restored " + $restored + " | push " + $script:Push + " | stale-app " + $stale.Count + " left " + $left.Count + " work-removed " + $removed)
 exit 0
