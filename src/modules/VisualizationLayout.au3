@@ -8,8 +8,10 @@
 ; ==========================================
 ; Visualizer Layout & DPI-Skalierung
 ; ==========================================
-; Enthält die Geometrie des Visualizers: Skalierungsberechnung, DPI-Erkennung,
-; Aufbau des gezeichneten Monitor-Layouts und den Treffer-Test für Klicks.
+; Enthält die Geometrie des Visualizers: die Flächen der Zeichenfläche, die
+; Skalierungsberechnung, den Aufbau des gezeichneten Monitor-Layouts, den
+; Treffer-Test für Klicks und den Marker des Slider-Fensters. Zeichnen und
+; Klicks bauen auf denselben Funktionen auf.
 
 Global $g_hVisualizerGUI = 0
 Global $g_hGraphics = 0
@@ -26,7 +28,21 @@ Global $g_aMonitorScaling[$MAX_MONITORS + 1]
 Global $g_iHoveredMonitor = 0
 Global $g_iLastHoveredMonitor = 0
 
-; Berechnet den optimalen Skalierungsfaktor
+; Flächen der Zeichenfläche von oben nach unten: Titel, Karte, Hinweis,
+; Legende. Steht auch im Modell tests/tools/visual_layout_model.py.
+Global Const $VIS_MARGIN = 40             ; Rand links und rechts
+Global Const $VIS_MAP_TOP = 72            ; erste Zeile der Karte
+Global Const $VIS_FOOTER_PAD = 8          ; Rand unter der Legende
+Global Const $VIS_LEGEND_COLUMNS = 3      ; Monitore pro Legendenzeile
+Global Const $VIS_LEGEND_ROW_HEIGHT = 16
+Global Const $VIS_HINT_HEIGHT = 16        ; Hinweiszeile über der Legende
+Global Const $VIS_MIN_SCALE = 0.01
+Global Const $VIS_MAX_SCALE = 2.0
+Global Const $VIS_INFO_TOP = 14
+Global Const $VIS_INFO_WIDTH = 100
+Global Const $VIS_INFO_HEIGHT = 30
+
+; Berechnet den Skalierungsfaktor des Layouts und die Beschriftung der Monitore
 Func _CalculateScale()
     If Not IsArray($g_aMonitors) Then
         _LogError("_CalculateScale: Keine Monitor-Daten verfügbar")
@@ -37,35 +53,12 @@ Func _CalculateScale()
         Return
     EndIf
 
-    ; Berechne DPI-Skalierung für jeden Monitor
+    ; Skalierung für die Beschriftung jedes Monitors
     _CalculateMonitorScaling()
 
-    ; Finde die Gesamtgröße aller Monitore
-    Local $iMinX = 99999, $iMinY = 99999
-    Local $iMaxX = -99999, $iMaxY = -99999
-
-    For $i = 1 To $g_aMonitors[0][0]
-        If $g_aMonitors[$i][2] < $iMinX Then $iMinX = $g_aMonitors[$i][2]
-        If $g_aMonitors[$i][3] < $iMinY Then $iMinY = $g_aMonitors[$i][3]
-        If $g_aMonitors[$i][2] + $g_aMonitors[$i][0] > $iMaxX Then $iMaxX = $g_aMonitors[$i][2] + $g_aMonitors[$i][0]
-        If $g_aMonitors[$i][3] + $g_aMonitors[$i][1] > $iMaxY Then $iMaxY = $g_aMonitors[$i][3] + $g_aMonitors[$i][1]
-    Next
-
-    Local $iTotalWidth = $iMaxX - $iMinX
-    Local $iTotalHeight = $iMaxY - $iMinY
-
-    ; Skalierung mit mehr Rand berechnen (Windows 11 Style)
-    Local $iAvailableWidth = $g_iVisWidth - 80   ; 40px Rand links und rechts
-    Local $iAvailableHeight = $g_iVisHeight - 120  ; 60px oben und unten
-
-    Local $fScaleX = ($iTotalWidth > 0) ? ($iAvailableWidth / $iTotalWidth) : 1.0
-    Local $fScaleY = ($iTotalHeight > 0) ? ($iAvailableHeight / $iTotalHeight) : 1.0
-
-    $g_fScale = ($fScaleX < $fScaleY) ? $fScaleX : $fScaleY
-
-    ; Begrenze Skalierung
-    If $g_fScale < 0.05 Then $g_fScale = 0.05
-    If $g_fScale > 2.0 Then $g_fScale = 2.0  ; Nicht zu groß
+    ; Der Faktor ergibt sich aus dem Layout - hier wird er nur für das Log bestimmt
+    Local $aRects = 0
+    If Not _BuildVisualLayout($aRects) Then Return
 
     _LogDebug("Windows 11 Visualisierungs-Skalierung: " & $g_fScale)
 EndFunc
@@ -178,23 +171,9 @@ Func _HeuristicScaleDetection($iMonitor)
     Return 1.0
 EndFunc
 
-; Faktor zwischen dem Monitor-Rechteck und der für die Zeichnung verwendeten
-; Größe - Geometrie und Beschriftung verwenden denselben.
-; In einem per-monitor-aware Prozess sind die Rechtecke bereits physisch: die
-; DPI-Skalierung steht dann nur in der Beschriftung, als Faktor würde sie
-; jeden skalierten Monitor um genau seinen Scale-Faktor überzeichnen.
-; Außerhalb dieses Modus liefert die DPI-Abfrage für alle Monitore denselben
-; Wert - der Faktor ist einheitlich und ändert keine Proportion.
-Func _GetMonitorDrawScale($iMonitor)
-    If $g_iDpiAwarenessMode = $DPI_AWARENESS_PER_MONITOR Then Return 1.0
-    If $g_iDpiAwarenessMode = $DPI_AWARENESS_PER_MONITOR_V2 Then Return 1.0
-
-    Local $fScale = $g_aMonitorScaling[$iMonitor]
-    If $fScale <= 0 Then Return 1.0
-    Return $fScale
-EndFunc
-
-; Baut das im Visualizer gezeichnete Layout auf.
+; Baut das im Visualizer gezeichnete Layout auf: die Monitore so, wie Windows
+; sie anordnet - ein Faktor für alle, eine Lücke bleibt eine Lücke. Die
+; DPI-Skalierung ist Beschriftung und geht nicht in die Geometrie ein.
 ; $aRects[$i][0..3] = X, Y, Breite, Höhe in Visualizer-Pixeln für Monitor $i
 ; $aRects[0][0] = Anzahl der Monitore
 ; Zeichnen und Treffer-Test verwenden damit exakt dieselbe Geometrie.
@@ -205,103 +184,46 @@ Func _BuildVisualLayout(ByRef $aRects)
 
     Local $iCount = $g_aMonitors[0][0]
 
-    ; Monitore in der Größe, in der sie gezeichnet werden
-    Local $aPhysicalMonitors[$iCount + 1][6] ; [width, height, x, y, scaling, effective_index]
-    $aPhysicalMonitors[0][0] = $iCount
-
-    For $i = 1 To $iCount
-        Local $fScale = _GetMonitorDrawScale($i)
-        $aPhysicalMonitors[$i][0] = Int($g_aMonitors[$i][0] * $fScale) ; Physische Breite
-        $aPhysicalMonitors[$i][1] = Int($g_aMonitors[$i][1] * $fScale) ; Physische Höhe
-        $aPhysicalMonitors[$i][2] = $g_aMonitors[$i][2]
-        $aPhysicalMonitors[$i][3] = $g_aMonitors[$i][3]
-        $aPhysicalMonitors[$i][4] = $fScale
-        $aPhysicalMonitors[$i][5] = $i
-    Next
-
-    _RepositionMonitorsSequentially($aPhysicalMonitors)
-
-    ; Gesamtgröße der physischen Monitore
-    Local $iMinX = 999999, $iMinY = 999999
-    Local $iMaxX = -999999, $iMaxY = -999999
-
-    For $i = 1 To $iCount
-        If $aPhysicalMonitors[$i][2] < $iMinX Then $iMinX = $aPhysicalMonitors[$i][2]
-        If $aPhysicalMonitors[$i][3] < $iMinY Then $iMinY = $aPhysicalMonitors[$i][3]
-        If $aPhysicalMonitors[$i][2] + $aPhysicalMonitors[$i][0] > $iMaxX Then $iMaxX = $aPhysicalMonitors[$i][2] + $aPhysicalMonitors[$i][0]
-        If $aPhysicalMonitors[$i][3] + $aPhysicalMonitors[$i][1] > $iMaxY Then $iMaxY = $aPhysicalMonitors[$i][3] + $aPhysicalMonitors[$i][1]
+    ; Gesamtfläche der Monitore
+    Local $iMinX = $g_aMonitors[1][2], $iMinY = $g_aMonitors[1][3]
+    Local $iMaxX = $iMinX + $g_aMonitors[1][0], $iMaxY = $iMinY + $g_aMonitors[1][1]
+    For $i = 2 To $iCount
+        If $g_aMonitors[$i][2] < $iMinX Then $iMinX = $g_aMonitors[$i][2]
+        If $g_aMonitors[$i][3] < $iMinY Then $iMinY = $g_aMonitors[$i][3]
+        If $g_aMonitors[$i][2] + $g_aMonitors[$i][0] > $iMaxX Then $iMaxX = $g_aMonitors[$i][2] + $g_aMonitors[$i][0]
+        If $g_aMonitors[$i][3] + $g_aMonitors[$i][1] > $iMaxY Then $iMaxY = $g_aMonitors[$i][3] + $g_aMonitors[$i][1]
     Next
 
     Local $iTotalWidth = $iMaxX - $iMinX
     Local $iTotalHeight = $iMaxY - $iMinY
 
-    ; Skalierung für Visualizer berechnen
-    Local $iAvailableWidth = $g_iVisWidth - 80
-    Local $iAvailableHeight = $g_iVisHeight - 120
-    Local $fScaleX = ($iTotalWidth > 0) ? ($iAvailableWidth / $iTotalWidth) : 1.0
-    Local $fScaleY = ($iTotalHeight > 0) ? ($iAvailableHeight / $iTotalHeight) : 1.0
+    Local $iMapTop = 0, $iMapBottom = 0
+    _GetVisualMapBand($iMapTop, $iMapBottom)
+
+    ; Der kleinere Faktor passt die Fläche zwischen die Ränder der Karte
+    Local $fScaleX = ($iTotalWidth > 0) ? (($g_iVisWidth - 2 * $VIS_MARGIN) / $iTotalWidth) : 1.0
+    Local $fScaleY = ($iTotalHeight > 0) ? (($iMapBottom - $iMapTop) / $iTotalHeight) : 1.0
+
     $g_fScale = ($fScaleX < $fScaleY) ? $fScaleX : $fScaleY
+    If $g_fScale < $VIS_MIN_SCALE Then $g_fScale = $VIS_MIN_SCALE
+    If $g_fScale > $VIS_MAX_SCALE Then $g_fScale = $VIS_MAX_SCALE
 
-    ; Begrenze Skalierung
-    If $g_fScale < 0.05 Then $g_fScale = 0.05
-    If $g_fScale > 2.0 Then $g_fScale = 2.0
+    ; Karte mittig in ihre Fläche legen
+    Local $fOffsetX = ($g_iVisWidth - $iTotalWidth * $g_fScale) / 2
+    Local $fOffsetY = $iMapTop + (($iMapBottom - $iMapTop) - $iTotalHeight * $g_fScale) / 2
 
-    ; Zentriere das Layout
-    Local $iScaledWidth = $iTotalWidth * $g_fScale
-    Local $iScaledHeight = $iTotalHeight * $g_fScale
-    Local $iOffsetX = ($g_iVisWidth - $iScaledWidth) / 2
-    Local $iOffsetY = 80 + (($g_iVisHeight - 160) - $iScaledHeight) / 2
-
-    ; Rechtecke je Monitor-Index
-    Local $aResult[$iCount + 1][5] ; [x, y, w, h, originalIndex]
+    Local $aResult[$iCount + 1][4] ; [x, y, w, h]
     $aResult[0][0] = $iCount
 
     For $i = 1 To $iCount
-        Local $iOriginalIndex = $aPhysicalMonitors[$i][5]
-        $aResult[$iOriginalIndex][0] = $iOffsetX + (($aPhysicalMonitors[$i][2] - $iMinX) * $g_fScale)
-        $aResult[$iOriginalIndex][1] = $iOffsetY + (($aPhysicalMonitors[$i][3] - $iMinY) * $g_fScale)
-        $aResult[$iOriginalIndex][2] = $aPhysicalMonitors[$i][0] * $g_fScale
-        $aResult[$iOriginalIndex][3] = $aPhysicalMonitors[$i][1] * $g_fScale
-        $aResult[$iOriginalIndex][4] = $iOriginalIndex
+        $aResult[$i][0] = $fOffsetX + (($g_aMonitors[$i][2] - $iMinX) * $g_fScale)
+        $aResult[$i][1] = $fOffsetY + (($g_aMonitors[$i][3] - $iMinY) * $g_fScale)
+        $aResult[$i][2] = $g_aMonitors[$i][0] * $g_fScale
+        $aResult[$i][3] = $g_aMonitors[$i][1] * $g_fScale
     Next
 
     $aRects = $aResult
     Return True
-EndFunc
-
-; Repositioniert Monitore für Windows-exakte Darstellung
-Func _RepositionMonitorsSequentially(ByRef $aPhysicalMonitors)
-    If $aPhysicalMonitors[0][0] <= 1 Then Return
-
-    ; Y-Position: originale Windows-Y-Position beibehalten (relative Ausrichtung)
-    For $i = 1 To $aPhysicalMonitors[0][0]
-        Local $iOriginalIndex = $aPhysicalMonitors[$i][5]
-        $aPhysicalMonitors[$i][3] = $g_aMonitors[$iOriginalIndex][3]
-    Next
-
-    ; Sortiere Monitore nach X-Position für korrekte horizontale Anordnung
-    For $i = 1 To $aPhysicalMonitors[0][0] - 1
-        For $j = $i + 1 To $aPhysicalMonitors[0][0]
-            Local $iOriginalIndexI = $aPhysicalMonitors[$i][5]
-            Local $iOriginalIndexJ = $aPhysicalMonitors[$j][5]
-            If $g_aMonitors[$iOriginalIndexI][2] > $g_aMonitors[$iOriginalIndexJ][2] Then
-                ; Tausche Monitore
-                For $k = 0 To 5
-                    Local $temp = $aPhysicalMonitors[$i][$k]
-                    $aPhysicalMonitors[$i][$k] = $aPhysicalMonitors[$j][$k]
-                    $aPhysicalMonitors[$j][$k] = $temp
-                Next
-            EndIf
-        Next
-    Next
-
-    ; Repositioniere X-Koordinaten sequenziell ohne Lücken
-    Local $iCurrentX = 0
-
-    For $i = 1 To $aPhysicalMonitors[0][0]
-        $aPhysicalMonitors[$i][2] = $iCurrentX
-        $iCurrentX += $aPhysicalMonitors[$i][0] ; Nächster Monitor direkt anschließend
-    Next
 EndFunc
 
 ; Ermittelt welcher Monitor an einem Visualizer-Punkt liegt
@@ -318,4 +240,85 @@ Func _GetMonitorAtVisualizerPoint($iClickX, $iClickY)
     Next
 
     Return 0
+EndFunc
+
+; Zeilen der Legende: drei Monitore teilen sich eine Zeile
+Func _GetLegendRows($iCount)
+    If $iCount <= 0 Then Return 0
+    Return Int(($iCount + $VIS_LEGEND_COLUMNS - 1) / $VIS_LEGEND_COLUMNS)
+EndFunc
+
+; Die Zeilen, die die Karte belegen darf: unter dem Untertitel, über Hinweis
+; und Legende. Mehr Monitore bedeuten mehr Legendenzeilen und eine kleinere Karte.
+Func _GetVisualMapBand(ByRef $iTop, ByRef $iBottom)
+    Local $iRows = 0
+    If IsArray($g_aMonitors) Then $iRows = _GetLegendRows($g_aMonitors[0][0])
+
+    $iTop = $VIS_MAP_TOP
+    $iBottom = $g_iVisHeight - $VIS_FOOTER_PAD - $iRows * $VIS_LEGEND_ROW_HEIGHT - $VIS_HINT_HEIGHT
+EndFunc
+
+; Rechteck des Info-Buttons (X, Y, Breite, Höhe): oben rechts neben dem
+; Titel, über der Karte - so verdeckt er weder Monitor noch Legende.
+Func _GetInfoButtonRect()
+    Local $aRect[4] = [$g_iVisWidth - $VIS_MARGIN - $VIS_INFO_WIDTH, $VIS_INFO_TOP, $VIS_INFO_WIDTH, $VIS_INFO_HEIGHT]
+    Return $aRect
+EndFunc
+
+; Rechteck, in dem das Slider-Fenster gezeichnet wird (X, Y, Breite, Höhe).
+; $aRect ist der gezeichnete Monitor, die relativen Werte beschreiben das
+; echte Fenster auf dem echten Monitor. Ein geparktes Fenster ($sParkedSide =
+; Left, Right, Top oder Bottom) sitzt an dieser Kante. Immer innerhalb des
+; Monitors: außerhalb überdeckte der Marker einen Nachbarn oder die Legende,
+; und niemand sah, zu welchem Monitor er gehört.
+Func _GetWindowMarkerRect($aRect, $fRelX, $fRelY, $fRelW, $fRelH, $sParkedSide)
+    Local $iRectX = $aRect[0], $iRectY = $aRect[1], $iRectW = $aRect[2], $iRectH = $aRect[3]
+
+    Local $iW = $fRelW * $iRectW
+    Local $iH = $fRelH * $iRectH
+    If $iW > $iRectW Then $iW = $iRectW
+    If $iH > $iRectH Then $iH = $iRectH
+
+    Local $iX = $iRectX + ($fRelX * $iRectW)
+    Local $iY = $iRectY + ($fRelY * $iRectH)
+    Switch $sParkedSide
+        Case $POS_LEFT
+            $iX = $iRectX
+        Case $POS_RIGHT
+            $iX = $iRectX + $iRectW - $iW
+        Case $POS_TOP
+            $iY = $iRectY
+        Case $POS_BOTTOM
+            $iY = $iRectY + $iRectH - $iH
+    EndSwitch
+    If $iX < $iRectX Then $iX = $iRectX
+    If $iY < $iRectY Then $iY = $iRectY
+    If $iX + $iW > $iRectX + $iRectW Then $iX = $iRectX + $iRectW - $iW
+    If $iY + $iH > $iRectY + $iRectH Then $iY = $iRectY + $iRectH - $iH
+
+    Local $aMarker[4] = [$iX, $iY, $iW, $iH]
+    Return $aMarker
+EndFunc
+
+; Der Streifen eines geparkten Fensters, der auf dem Monitor sichtbar bleibt:
+; $fVisible ist die echte Breite des Randes in Karten-Pixeln. Mindestens zwei
+; Pixel, damit er in jeder Karten-Größe zu sehen ist, nie breiter als der Marker.
+Func _GetVisibleSliverRect($aMarker, $sParkedSide, $fVisible)
+    Local $fPixels = $fVisible
+    If $fPixels < 2 Then $fPixels = 2
+
+    Local $aSliver[4] = [$aMarker[0], $aMarker[1], $aMarker[2], $aMarker[3]]
+    Switch $sParkedSide
+        Case $POS_LEFT, $POS_RIGHT
+            If $fPixels > $aMarker[2] Then $fPixels = $aMarker[2]
+            $aSliver[0] = $aMarker[0]
+            If $sParkedSide = $POS_RIGHT Then $aSliver[0] = $aMarker[0] + $aMarker[2] - $fPixels
+            $aSliver[2] = $fPixels
+        Case Else
+            If $fPixels > $aMarker[3] Then $fPixels = $aMarker[3]
+            $aSliver[1] = $aMarker[1]
+            If $sParkedSide = $POS_BOTTOM Then $aSliver[1] = $aMarker[1] + $aMarker[3] - $fPixels
+            $aSliver[3] = $fPixels
+    EndSwitch
+    Return $aSliver
 EndFunc

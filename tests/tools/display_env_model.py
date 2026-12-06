@@ -244,18 +244,3 @@ def reported_dpi(awareness, monitor_dpi, system_dpi=DEFAULT_DPI):
     if awareness == DPI_AWARENESS_SYSTEM:
         return system_dpi
     return DEFAULT_DPI
-
-
-def draw_scale(awareness, monitor_scale):
-    """_GetMonitorDrawScale(): factor between the monitor rectangle and the
-    size the visualizer draws it at.
-
-    A per-monitor aware process works on physical rectangles, so they are
-    drawn as they are. Otherwise the rectangles are virtualised and the
-    scale the process sees turns them into physical pixels.
-    """
-    if awareness in (DPI_AWARENESS_PER_MONITOR, DPI_AWARENESS_PER_MONITOR_V2):
-        return 1.0
-    if monitor_scale <= 0:
-        return 1.0
-    return monitor_scale

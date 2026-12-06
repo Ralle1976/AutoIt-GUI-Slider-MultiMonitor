@@ -21,7 +21,6 @@ from display_env_model import (
     DPI_AWARENESS_UNAWARE,
     coordinate_scale,
     diff_layouts,
-    draw_scale,
     dpi_scale_factor,
     find_monitor_by_rect,
     is_point_in_monitors,
@@ -271,18 +270,6 @@ class VisualizerDpiTests(unittest.TestCase):
         for mode in (DPI_AWARENESS_UNAWARE, DPI_AWARENESS_SYSTEM):
             answers = {reported_dpi(mode, dpi, system_dpi=120) for dpi in (96, 120, 144)}
             self.assertEqual(len(answers), 1, mode)
-
-    def test_per_monitor_modes_draw_physical_size(self):
-        # Scaling an already physical rectangle draws the monitor too large.
-        for mode in (DPI_AWARENESS_PER_MONITOR, DPI_AWARENESS_PER_MONITOR_V2):
-            self.assertEqual(draw_scale(mode, 1.5), 1.0)
-
-    def test_other_modes_draw_by_the_seen_scale(self):
-        self.assertEqual(draw_scale(DPI_AWARENESS_SYSTEM, 1.5), 1.5)
-        self.assertEqual(draw_scale(DPI_AWARENESS_UNAWARE, 1.5), 1.5)
-
-    def test_missing_scale_draws_unchanged(self):
-        self.assertEqual(draw_scale(DPI_AWARENESS_UNAWARE, 0), 1.0)
 
 
 def main() -> int:

@@ -6,9 +6,9 @@
  wrong way the DPI was 0 for every monitor, and the visualizer drew every
  WQHD monitor as "150%, native 3840x2160" even at 100%.
 
- This script reads the DPI straight from the API and compares it with the
- module, and checks that the visualizer draws every monitor by one common
- factor: in a per-monitor aware process the rectangles are physical.
+This script reads the DPI straight from the API and compares it with the
+module, and checks that the visualizer draws every monitor by one common
+factor - whatever DPI scale a monitor reports.
 
  Exit code 1 and an [ERROR] line when a check fails.
 #ce ----------------------------------------------------------------------------
@@ -57,12 +57,9 @@ If Not _BuildVisualLayout($aRects) Then
     Exit 1
 EndIf
 
-; The size a monitor is expected to be drawn at, per rectangle unit. A
-; per-monitor aware process works on physical rectangles - its DPI scale
-; belongs in the label only. Outside that mode every monitor is reported
-; with the same DPI, so the factor is common to the whole layout.
-Local $bPerMonitor = ($iMode = $DPI_AWARENESS_PER_MONITOR Or $iMode = $DPI_AWARENESS_PER_MONITOR_V2)
-Local $fRatio = 0     ; drawn width per expected width, taken from monitor 1
+; The size a monitor is expected to be drawn at, per monitor pixel. The DPI
+; scale never enters the geometry - it only labels the monitor.
+Local $fRatio = 0     ; drawn width per monitor pixel, taken from monitor 1
 
 For $i = 1 To $aRects[0][0]
     Local $iDpi = _GetMonitorDpi($i)
@@ -73,12 +70,10 @@ For $i = 1 To $aRects[0][0]
         EndIf
     EndIf
 
-    Local $fUnit = $g_aMonitorScaling[$i]
-    If $bPerMonitor Or $fUnit <= 0 Then $fUnit = 1.0
-
-    ; Drawn width and height per expected size: one factor for every monitor.
-    Local $fWidth = $aRects[$i][2] / ($g_aMonitors[$i][0] * $fUnit)
-    Local $fHeight = $aRects[$i][3] / ($g_aMonitors[$i][1] * $fUnit)
+    ; Drawn width and height per monitor pixel: one factor for every monitor,
+    ; whatever its DPI scale is - the scale is label text only.
+    Local $fWidth = $aRects[$i][2] / $g_aMonitors[$i][0]
+    Local $fHeight = $aRects[$i][3] / $g_aMonitors[$i][1]
     If $i = 1 Then $fRatio = $fWidth
     _TCheck(Abs($fWidth - $fRatio) <= 0.005 And Abs($fHeight - $fRatio) <= 0.005, _
             "monitor " & $i & ": drawn by the same factor as every other monitor")

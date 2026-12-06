@@ -141,8 +141,9 @@ Func _OnVisualizerClick($hWnd, $iMsg, $wParam, $lParam)
     Local $iY = BitAND(BitShift($lParam, 16), 0xFFFF)
 
     ; Prüfe ob Info-Button geklickt wurde
-    If $iX >= $g_iVisWidth - 140 And $iX <= $g_iVisWidth - 40 And _
-       $iY >= $g_iVisHeight - 45 And $iY <= $g_iVisHeight - 15 Then
+    Local $aInfo = _GetInfoButtonRect()
+    If $iX >= $aInfo[0] And $iX <= $aInfo[0] + $aInfo[2] And _
+       $iY >= $aInfo[1] And $iY <= $aInfo[1] + $aInfo[3] Then
         _ShowVisualizerInfo()
         Return 0
     EndIf
@@ -259,12 +260,9 @@ EndFunc
 
 ; Zeigt System-Informationen im Visualizer an
 Func _ShowVisualizerInfo()
-    Local $aMonitors = _GetMonitors()
-    If Not IsArray($aMonitors) Then
-        MsgBox(48, "Monitor-Visualizer Info", "Keine Monitor-Daten verfügbar.")
-        Return
-    EndIf
-    If $aMonitors[0][0] = 0 Then
+    ; Die Daten, mit denen der Slider arbeitet - die Karte zeigt dieselben
+    Local $aMonitors = $g_aMonitors
+    If Not _IsUsableMonitorArray($aMonitors) Then
         MsgBox(48, "Monitor-Visualizer Info", "Keine Monitor-Daten verfügbar.")
         Return
     EndIf
@@ -289,9 +287,10 @@ Func _ShowVisualizerInfo()
     $sInfo &= @CRLF & "VISUALIZER STEUERUNG:" & @CRLF
     $sInfo &= "─────────────────────────────" & @CRLF
     $sInfo &= "• Klick auf Monitor: Zu diesem Monitor wechseln" & @CRLF
-    $sInfo &= "• Orange GUI: Ausgefahren (mit Verbindungslinie)" & @CRLF
-    $sInfo &= "• Grüne GUI: Eingefahren im Monitor" & @CRLF
-    $sInfo &= "• Gelber Bereich: Sichtbarer Teil (" & $g_iVisibleEdgePixels & " Pixel)" & @CRLF
+    $sInfo &= "• Grüner Rahmen: Das Slider-Fenster liegt im Monitor" & @CRLF
+    $sInfo &= "• Oranger Rahmen: Fenster ausgefahren, an der Kante, an der es parkt" & @CRLF
+    $sInfo &= "• Gelber Streifen: Der Rand, der dabei sichtbar bleibt (" & $g_iVisibleEdgePixels & " Pixel)" & @CRLF
+    $sInfo &= "• Fett in der Legende: Der aktuelle Monitor" & @CRLF
 
     MsgBox(64, "Monitor-Visualizer Info", $sInfo)
 EndFunc

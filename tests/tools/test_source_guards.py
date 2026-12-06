@@ -2,9 +2,10 @@
 """Source guards for the AutoIt sources of the offline check suite.
 
 ``SourceGuardTests`` asserts that the AutoIt sources keep the guards the
-geometry model relies on - monitor index bounds, the DPI query, the single
-source of truth for the visible edge. The self-tests of the analyzer rules
-live in test_analyzer_rules.py.
+models rely on - monitor index bounds, the DPI query, the single source of
+truth for the visible edge. The guards over the visualizer live in
+test_visualizer_guards.py, the self-tests of the analyzer rules in
+test_analyzer_rules.py.
 
 Run:  python tests/tools/test_source_guards.py
 """
@@ -21,8 +22,6 @@ SLIDER_LOGIC = ROOT / "src/modules/SliderLogic.au3"
 GUI_CONTROL = ROOT / "src/modules/GUIControl.au3"
 CONFIG = ROOT / "src/modules/ConfigManager.au3"
 LOGGING = ROOT / "src/modules/Logging.au3"
-VIS_LAYOUT = ROOT / "src/modules/VisualizationLayout.au3"
-VIS_MAIN = ROOT / "src/modules/Visualization.au3"
 DPI_AWARENESS = ROOT / "src/modules/DpiAwareness.au3"
 MONITOR_CHANGE = ROOT / "src/modules/MonitorChange.au3"
 MAIN = ROOT / "src/main.au3"
@@ -76,19 +75,6 @@ class SourceGuardTests(unittest.TestCase):
         self.assertIn("If $g_hLogFile <> -1 Then Return True",
                       read_source(LOGGING))
 
-    def test_visualizer_uses_one_shared_layout(self):
-        layout = read_source(VIS_LAYOUT)
-        main = read_source(VIS_MAIN)
-        self.assertIn("Func _BuildVisualLayout(", layout)
-        self.assertIn("_BuildVisualLayout($aRects)", layout,
-                      "hit test must use the drawn layout")
-        self.assertNotRegex(main, r"Func\s+_GetMonitorAtVisualizerPoint",
-                            "the hit test must be defined in the layout module")
-
-    def test_mouse_coordinates_are_masked(self):
-        self.assertIn("BitAND(BitShift($lParam, 16), 0xFFFF)",
-                      read_source(VIS_MAIN))
-
     def test_monitor_handle_bound_covers_the_last_monitor(self):
         dpi = read_source(DPI_AWARENESS)
         # Without collected handles the array has row 0 only; ">=" is the
@@ -109,40 +95,6 @@ class SourceGuardTests(unittest.TestCase):
                          r"\"GetDpiForMonitor\"", dpi)
         self.assertIsNotNone(call, "the DPI query must keep its result")
         self.assertIn("Return " + call.group(1) + "[3]", dpi)
-
-    def test_visualizer_reads_the_dpi_from_the_dpi_module(self):
-        layout = read_source(VIS_LAYOUT)
-        self.assertIn("_GetMonitorDpi($iMonitor)", layout)
-        self.assertNotIn("GetDpiForMonitor", layout,
-                         "the DPI query has a single owner")
-
-    def test_no_array_index_next_to_an_error_check(self):
-        layout = read_source(VIS_LAYOUT)
-        self.assertIsNone(
-            re.search(r"(?:Not\s+)?@error\s+(?:Or|And)\s+(?:Not\s+)?\$\w+\s*\[",
-                      layout),
-            "AutoIt evaluates both operands - index the DllCall result only "
-            "after a separate error check")
-
-    def test_physical_resolution_fallback_covers_the_last_monitor(self):
-        # The basic detection leaves the details array at its row 0: a ">="
-        # bound read row 1 of it and ended the process on a layout change.
-        layout = read_source(VIS_LAYOUT)
-        self.assertIn(
-            "If UBound($g_aMonitorDetails) > $i And UBound($g_aMonitorDetails, 2) >= 6 Then",
-            layout)
-
-    def test_visualizer_draws_by_the_awareness_of_the_process(self):
-        # A per-monitor aware process works on physical rectangles - scaled
-        # by the DPI scale, every scaled monitor would be drawn too large.
-        # Layout and label have to share the factor.
-        layout = read_source(VIS_LAYOUT)
-        self.assertIn(
-            "If $g_iDpiAwarenessMode = $DPI_AWARENESS_PER_MONITOR_V2 Then Return 1.0",
-            layout)
-        for text in (layout, read_source(ROOT / "src/modules/VisualizationDraw.au3")):
-            self.assertIn("_GetMonitorDrawScale(", text)
-            self.assertNotRegex(text, r"\$g_aMonitors\[\w+\]\[[01]\] \* \$g_aMonitorScaling")
 
     def test_visible_edge_has_a_single_source_of_truth(self):
         global_vars = read_source(ROOT / "src/includes/GlobalVars.au3")
@@ -184,13 +136,6 @@ class SourceGuardTests(unittest.TestCase):
                              re.DOTALL | re.IGNORECASE)
         self.assertIsNotNone(refresh)
         self.assertIn("_GetMonitors()", refresh.group(0))
-
-    def test_visualizer_does_not_detect_monitors_itself(self):
-        text = read_source(VIS_MAIN)
-        update = re.search(r"Func\s+_UpdateVisualization\b.*?EndFunc", text,
-                           re.DOTALL | re.IGNORECASE)
-        self.assertIsNotNone(update)
-        self.assertNotIn("_GetMonitors(", update.group(0))
 
 
 def main() -> int:

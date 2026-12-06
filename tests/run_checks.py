@@ -10,10 +10,12 @@ Steps:
   3. geometry / negative-coordinate tests
   4. reference model tests
   5. display environment tests (DPI awareness, layout changes)
-  6. park / slide-in lifecycle (parked window stays parked, slide-in target)
-  7. source guards (the AutoIt sources keep the guards the model relies on)
-  8. analyzer self-tests (every rule fires on a synthetic violation)
-  9. park / slide-in lifecycle and public API guard self-tests
+  6. visual layout model tests (the map the visualizer draws)
+  7. park / slide-in lifecycle (parked window stays parked, slide-in target)
+  8. source guards (the AutoIt sources keep the guards the model relies on)
+  9. visualizer guards (drawing, hit test and info dialog share one layout)
+  10. analyzer self-tests (every rule fires on a synthetic violation)
+  11. park / slide-in lifecycle and public API guard self-tests
 
 Everything runs offline and is deterministic. Exit code 0 means all green.
 """
@@ -85,6 +87,11 @@ def main() -> int:
             [sys.executable, str(TOOLS / "test_display_env.py")])))
 
     results.append((
+        "visual layout model tests",
+        run("Visual layout model tests",
+            [sys.executable, str(TOOLS / "test_visual_layout_model.py")])))
+
+    results.append((
         "slide lifecycle tests",
         run("Park / slide-in lifecycle tests",
             [sys.executable, str(TOOLS / "test_slide_lifecycle.py")])))
@@ -93,6 +100,11 @@ def main() -> int:
         "source guards",
         run("Source guards",
             [sys.executable, str(TOOLS / "test_source_guards.py")])))
+
+    results.append((
+        "visualizer guards",
+        run("Source guards: visualizer",
+            [sys.executable, str(TOOLS / "test_visualizer_guards.py")])))
 
     results.append((
         "analyzer self-tests",
