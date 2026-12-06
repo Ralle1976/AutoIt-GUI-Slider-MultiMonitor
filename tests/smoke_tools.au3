@@ -86,22 +86,37 @@ Func _SmokeEndApp($hProcess)
     Return _SmokeWaitEnded($hProcess, 3000) = $SMOKE_ENDED
 EndFunc
 
-; What a process costs while nothing moves: its processor time over a time at
-; rest, in milliseconds. The time that passed goes to $iWall. -1 when Windows
-; does not tell.
-Func _SmokeIdleMs($iPid, $iMilliseconds, ByRef $iWall)
+; What a process costs while nothing moves: its processor time over $iCount
+; slices of $iSliceMs, in milliseconds. The time that passed goes to $iWall
+; and one value per slice to $aSlices - a steady burn and a single burst read
+; differently. -1 when Windows does not tell.
+Func _SmokeIdleMs($iPid, $iSliceMs, $iCount, ByRef $iWall, ByRef $aSlices)
     $iWall = 0
     Local $hProcess = _WinAPI_OpenProcess($SMOKE_QUERY_LIMITED, 0, $iPid)
     If $hProcess = 0 Then Return -1
 
     Local $iBefore = _SmokeProcessorMs($hProcess)
+    If $iBefore < 0 Then
+        _WinAPI_CloseHandle($hProcess)
+        Return -1
+    EndIf
+
+    Local $aRead[$iCount]
+    Local $iPrevious = $iBefore, $iNow = $iBefore
     Local $iTimer = TimerInit()
-    Sleep($iMilliseconds)
+    For $i = 0 To $iCount - 1
+        Sleep($iSliceMs)
+        $iNow = _SmokeProcessorMs($hProcess)
+        If $iNow < 0 Then ExitLoop
+        $aRead[$i] = $iNow - $iPrevious
+        $iPrevious = $iNow
+    Next
     $iWall = TimerDiff($iTimer)
-    Local $iAfter = _SmokeProcessorMs($hProcess)
     _WinAPI_CloseHandle($hProcess)
-    If $iBefore < 0 Or $iAfter < 0 Then Return -1
-    Return $iAfter - $iBefore
+    If $iNow < 0 Then Return -1
+
+    $aSlices = $aRead
+    Return $iNow - $iBefore
 EndFunc
 
 ; The processor time of the process behind a handle so far, in milliseconds;

@@ -24,7 +24,11 @@ moving for half a second, not when two samples happened to agree.
 
 Before anything moves the smoke measures what the app costs at rest: its
 processor time over ten seconds, at most 2 per cent of one core. While the
-visualizer still drew at every update, a gate measured it at 5 to 7.
+visualizer still drew at every update, a gate measured it at 5 to 7. The
+line shows how the time spread over five slices and whether the cursor of
+the machine moved: a cursor that crosses the map makes the visualizer draw,
+and that is the cost of an input, not of the rest. Over the limit with a
+cursor that moved, the smoke measures again, three times at the most.
 
  Both clicks on the right button go the same way (smoke_click.au3).
 
@@ -63,7 +67,9 @@ Global Const $SMOKE_CLOSE_TIMEOUT = 5000
 Global Const $SMOKE_SLIDE_TIMEOUT = 6000
 Global Const $SMOKE_REST_TIME = 500             ; a window is at rest after this time without moving
 Global Const $SMOKE_IDLE_MS = 10000             ; the time the app is left alone for the check of its cost at rest
+Global Const $SMOKE_IDLE_SLICES = 5             ; the time goes in as many parts, so the line shows how it spread
 Global Const $SMOKE_IDLE_MAX = 2                ; per cent of one core the app may cost at rest
+Global Const $SMOKE_IDLE_TRIES = 3              ; measurements while the cursor keeps moving over the limit
 Global Const $SMOKE_HOTKEYS[7] = ["SlideLeft", "SlideRight", "SlideUp", "SlideDown", _
                                   "ToggleSlide", "CenterWindow", "RecoverWindow"]
 
@@ -94,18 +100,38 @@ EndFunc
 
 ; The app costs at most $iMaxShare per cent of one core while nothing moves.
 ; An app that only waits for its keys and its mouse stays clearly below.
-Func _SmokeIdleCheck($iPid, $iMilliseconds, $iMaxShare)
+Func _SmokeIdleCheck($iPid, $iMaxShare)
     Local $sName = "the app at rest costs at most " & $iMaxShare & " % of one core"
-    Local $iWall = 0
-    Local $iUsed = _SmokeIdleMs($iPid, $iMilliseconds, $iWall)
+    Local $iUsed = -1, $iWall = 0, $iShare = 0, $bMoved = False
+    Local $aSlices[0], $aStart[2], $aEnd[2], $sSlices = "", $i = 0, $iTry = 0
+
+    For $iTry = 1 To $SMOKE_IDLE_TRIES
+        $aStart = MouseGetPos()
+        $iUsed = _SmokeIdleMs($iPid, $SMOKE_IDLE_MS / $SMOKE_IDLE_SLICES, $SMOKE_IDLE_SLICES, $iWall, $aSlices)
+        $aEnd = MouseGetPos()
+        If $iUsed < 0 Then ExitLoop
+
+        $iShare = 100 * $iUsed / $iWall
+        $bMoved = $aStart[0] <> $aEnd[0] Or $aStart[1] <> $aEnd[1]
+        $sSlices = ""
+        For $i = 0 To UBound($aSlices) - 1
+            $sSlices &= $aSlices[$i] & " "
+        Next
+        ConsoleWrite("[info] idle: the app used " & $iUsed & " ms of processor time in " & Round($iWall) & _
+                     " ms at rest, " & Round($iShare, 1) & " % of one core; in " & $SMOKE_IDLE_SLICES & _
+                     " slices: " & StringTrimRight($sSlices, 1) & "; the cursor moved: " & _SmokeYesNo($bMoved) & @CRLF)
+        ; Under the limit a moved cursor costs nothing; over it, only a
+        ; measurement without input says what the rest costs
+        If Not $bMoved Or $iShare <= $iMaxShare Then ExitLoop
+    Next
+
     If $iUsed < 0 Then
         _TCheck(False, $sName & " (Windows did not tell the processor time)")
-        Return
+    ElseIf $bMoved Then
+        ConsoleWrite("[SKIP] " & $sName & " - the cursor moved in each of the " & $SMOKE_IDLE_TRIES & " measurements" & @CRLF)
+    Else
+        _TCheck($iShare <= $iMaxShare, $sName)
     EndIf
-
-    ConsoleWrite("[info] idle: the app used " & $iUsed & " ms of processor time in " & Round($iWall) & _
-                 " ms at rest, " & Round(100 * $iUsed / $iWall, 1) & " % of one core" & @CRLF)
-    _TCheck(100 * $iUsed / $iWall <= $iMaxShare, $sName)
 EndFunc
 
 ; Waits for the app to show where it got: 1 when its main window appeared
@@ -294,7 +320,7 @@ Else
         ConsoleWrite("[info] main window " & _SmokeAt(WinGetPos($hMain)) & " pixel, visualizer " & _
                      _SmokeAt(WinGetPos($hVisualizer)) & @CRLF)
         Sleep(500)     ; the frame the app draws first
-        _SmokeIdleCheck($iPid, $SMOKE_IDLE_MS, $SMOKE_IDLE_MAX)
+        _SmokeIdleCheck($iPid, $SMOKE_IDLE_MAX)
 
         ; The visualizer gets its map by being drawn into. It must not be
         ; left without it when Windows asks it to draw itself again - as it

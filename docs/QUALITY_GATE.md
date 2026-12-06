@@ -164,7 +164,12 @@ von außen - über 30 Prüfungen je Architecture:
 - das Bild des Hauptfensters zeigt seine fünf Buttons (`tests/smoke_main.au3`),
   und der Bildschirm zeigt den linken, wo das Bild ihn zeigt
 - **Ruhe**: bevor etwas fährt, misst der Smoke die Prozessortime der App über
-  zehn Sekunden - höchstens 2 % eines Kerns
+  zehn Sekunden in fünf Scheiben - höchstens 2 % eines Kerns. Die `[info]`-Zeile
+  nennt jede Scheibe und ob sich der Cursor der Maschine unterdessen bewegte:
+  Ein Cursor, der die Karte des Visualizers kreuzt, lässt ihn zeichnen - der
+  Aufwand einer Eingabe, nicht der Ruhe. Über der Grenze mit bewegtem Cursor
+  misst der Smoke neu, höchstens dreimal; bewegte er sich in jeder Messung,
+  steht die Prüfung auf `[SKIP]` mit diesem Grund
 - jede gestartete Kopie endet mit `WM_CLOSE` und mit `SC_CLOSE` (Alt+F4) mit
   Exit-Code 0, und es bleibt keine zurück
 
@@ -222,6 +227,12 @@ schreibt, was das ständige Zeichnen kostet, in eine `RED-REST-IDLE`-Zeile.
 - **Zwei gleiche Messwerte sind keine Ruhe.** `_SmokeWaitSlide()` nahm zwei
   übereinstimmende Messungen für "das Fenster steht". Jetzt steht ein Fenster
   erst, wenn es eine halbe Sekunde nicht mehr unterwegs war.
+- **Ein Gate maß 7 % in Ruhe, und keine Zeile sagte warum.** Das Gate davor
+  maß 0 % auf demselben Produktstand, und die Ruhe-Prüfung des `live`-Proofs
+  bestand im selben Lauf. Ob der Cursor der Maschine die Karte kreuzte, ließ
+  sich hinterher nicht mehr feststellen. Seitdem schreibt die `idle:`-Zeile
+  die Scheiben und den Cursor, und eine gestörte Messung über der Grenze
+  zählt nicht.
 - **Windows PowerShell 5.1 bricht bei `$ErrorActionPreference = "Stop"` ab**,
   sobald es die stderr-Ausgabe eines nativen Programms einfängt (`2>&1`) -
   mitten im Gate. Das Gate-Skript setzt deshalb ausdrücklich `"Continue"`.
