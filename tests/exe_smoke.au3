@@ -25,6 +25,7 @@
 #include "../src/modules/DpiAwareness.au3"
 #include "assert.au3"
 #include "smoke_tools.au3"
+#include "smoke_capture.au3"
 
 Global Const $SMOKE_VISUALIZER = "Anzeigeeinstellungen - GUI Slider"
 Global Const $SMOKE_MAIN = "Multi-Monitor Slider"
@@ -88,7 +89,9 @@ Func _SmokeClickRight($hMain)
     If Not @error Then $hButton = $aFound[0]
     If Not _TCheck($hButton <> 0, "the right button of the app was found") Then Return False
 
-    Return _TCheck(_SmokeClick($hButton), "the click on the right button reached the app")
+    Local $sWhy = _SmokeClick($hButton)
+    If $sWhy <> "" Then ConsoleWrite("[info] click on the right button: " & $sWhy & @CRLF)
+    Return _TCheck($sWhy = "", "the click on the right button reached the app")
 EndFunc
 
 ; True when a window is at another place than before.
@@ -186,7 +189,9 @@ Else
             EndIf
         EndIf
 
-        WinClose($hMain)     ; the close of the main window ends the app
+        ; The close of the main window ends the app
+        Local $sClosed = _SmokeClose($hMain)
+        If $sClosed <> "" Then ConsoleWrite("[info] close of the main window: " & $sClosed & @CRLF)
         Local $iEnded = _SmokeWaitEnded($hApp, $SMOKE_CLOSE_TIMEOUT)
         If $iEnded <> $SMOKE_ENDED Then
             ConsoleWrite("[info] the app did not end - wait result " & $iEnded & ", windows of the app:" & _

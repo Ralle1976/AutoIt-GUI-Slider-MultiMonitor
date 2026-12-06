@@ -1,25 +1,22 @@
 ﻿#cs ----------------------------------------------------------------------------
- Helpers of the smoke test: processes, windows and images
+ Helpers of the smoke test: processes, windows and clicks
 
  Starts and ends the copy of the app the smoke started - by its process
  handle, nothing else -, finds the windows of a process, clicks into them
- with a time limit and writes the content of a window to an image. No wait
- here runs without an end: a hung copy of the app must not hang the smoke.
+ and asks them to close. No wait here runs without an end: a hung copy of
+ the app must not hang the smoke.
 
- Used by exe_smoke.au3.
+ Used by exe_smoke.au3 and smoke_capture.au3.
 #ce ----------------------------------------------------------------------------
 
 #include-once
-#include <GDIPlus.au3>
 #include <WinAPI.au3>
-#include "assert.au3"
 
-Global Const $SMOKE_PROOF_DIR = @ScriptDir & "\output\proof"
+Global Const $SMOKE_CLOSE = 0x0010               ; WM_CLOSE
 Global Const $SMOKE_RIGHT_BUTTON = "►"
 Global Const $SMOKE_CLICK = 0x00F5               ; BM_CLICK
+Global Const $SMOKE_CLICK_FLAGS = 3              ; SMTO_BLOCK | SMTO_ABORTIFHUNG
 Global Const $SMOKE_CLICK_TIMEOUT = 8000
-Global Const $SMOKE_BLOCK = 3                    ; SMTO_BLOCK | SMTO_ABORTIFHUNG
-Global Const $SMOKE_FULL_CONTENT = 2             ; PW_RENDERFULLCONTENT
 Global Const $SMOKE_EXECUTE_MASK = 0x0140        ; SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC
 Global Const $SMOKE_EXECUTE_INFO = "dword cbSize; ulong fMask; hwnd hwnd; ptr lpVerb; ptr lpFile;" & _
                                     "ptr lpParameters; ptr lpDirectory; int nShow; ptr hInstApp;" & _
@@ -27,9 +24,6 @@ Global Const $SMOKE_EXECUTE_INFO = "dword cbSize; ulong fMask; hwnd hwnd; ptr lp
                                     "ptr hIconMonitor; ptr hProcess"
 Global Const $SMOKE_ENDED = 0                    ; WAIT_OBJECT_0
 Global Const $SMOKE_QUERY_LIMITED = 0x1000       ; PROCESS_QUERY_LIMITED_INFORMATION
-; Where an image of a window must show more than black: the share of its
-; width and height of five points away from the buttons
-Global $SMOKE_POINTS[5][2] = [[0.2, 0.2], [0.4, 0.4], [0.8, 0.4], [0.4, 0.8], [0.8, 0.8]]
 
 ; Starts an exe and returns the handle of its process, or nothing when
 ; Windows did not start it.
@@ -155,101 +149,35 @@ Func _SmokeWindows($iPid)
     Return $sWindows
 EndFunc
 
-; Clicks a button of another window. The app handles the click while the
-; call waits, and the call ends whether the app did or hung: True when the
-; click reached the app.
+; True when the thread of a window answers. Calls into a hung window wait
+; for good - PrintWindow does.
+Func _SmokeAwake($hWnd)
+    Local $aHung = DllCall("user32.dll", "int", "IsHungAppWindow", "hwnd", $hWnd)
+    If @error Then Return True
+    Return $aHung[0] = 0
+EndFunc
+
+; Clicks a button of another window. Nothing when the click reached the app;
+; otherwise why it did not - the call ends either way.
 Func _SmokeClick($hButton)
+    If Not _SmokeAwake($hButton) Then Return "the button does not answer"
+
     Local $aSent = DllCall("user32.dll", "ulong_ptr", "SendMessageTimeoutW", "hwnd", $hButton, _
-                           "uint", $SMOKE_CLICK, "ptr", 0, "ptr", 0, "uint", $SMOKE_BLOCK, _
+                           "uint", $SMOKE_CLICK, "ptr", 0, "ptr", 0, "uint", $SMOKE_CLICK_FLAGS, _
                            "uint", $SMOKE_CLICK_TIMEOUT, "ulong_ptr*", 0)
-    If @error Then Return False
-    Return $aSent[0] <> 0
+    If @error Then Return "Windows did not take the click"
+    If $aSent[0] = 0 Then Return "the app took no click within " & $SMOKE_CLICK_TIMEOUT & " ms"
+    Return ""
 EndFunc
 
-; Writes an image of a window as it is on screen: its own content only.
-Func _SmokeCapture($hWnd, $sName)
-    Local $sPath = $SMOKE_PROOF_DIR & "\" & $sName & ".png"
-    Local $sWhy = "the window has no position"
-    FileDelete($sPath)
-
-    Local $aPos = WinGetPos($hWnd)
-    If IsArray($aPos) Then
-        ; The full-content flag gives a black image on some systems; the
-        ; plain call is the fallback
-        Local $aFlags[2] = [$SMOKE_FULL_CONTENT, 0]
-        For $i = 0 To 1
-            $sWhy = _SmokePrint($hWnd, $aFlags[$i], $aPos, $sPath)
-            If $sWhy = "" Then ExitLoop
-        Next
-    EndIf
-    If $sWhy <> "" Then ConsoleWrite("[info] " & $sName & ".png: " & $sWhy & @CRLF)
-    Return _TCheck($sWhy = "", "image written: " & $sName & ".png")
-EndFunc
-
-; Draws a window into an image file, with one flag of PrintWindow. Nothing
-; when the image shows the window; otherwise why it does not.
-Func _SmokePrint($hWnd, $iFlag, $aPos, $sPath)
-    Local $hWindowDC = _WinAPI_GetDC($hWnd)
-    If $hWindowDC = 0 Then Return "the window gave no device context"
-
-    Local $sWhy = "Windows gave no memory device context"
-    Local $hMemoryDC = _WinAPI_CreateCompatibleDC($hWindowDC)
-    If $hMemoryDC <> 0 Then
-        $sWhy = _SmokeDraw($hWnd, $iFlag, $aPos, $sPath, $hWindowDC, $hMemoryDC)
-        _WinAPI_DeleteDC($hMemoryDC)
-    EndIf
-    _WinAPI_ReleaseDC($hWnd, $hWindowDC)
-    Return $sWhy
-EndFunc
-
-; Draws a window into a memory device context and on into an image file.
-Func _SmokeDraw($hWnd, $iFlag, $aPos, $sPath, $hWindowDC, $hMemoryDC)
-    Local $sWhy = "PrintWindow drew nothing"
-    Local $hBitmap = _WinAPI_CreateCompatibleBitmap($hWindowDC, $aPos[2], $aPos[3])
-    Local $hPrevious = _WinAPI_SelectObject($hMemoryDC, $hBitmap)
-
-    ; No UDF wraps PrintWindow
-    Local $aPrint = DllCall("user32.dll", "int", "PrintWindow", "hwnd", $hWnd, _
-                            "handle", $hMemoryDC, "uint", $iFlag)
-    Local $bPrinted = False
-    If Not @error Then $bPrinted = ($aPrint[0] <> 0)
-    If $bPrinted Then $sWhy = _SmokeSave($hBitmap, $aPos, $sPath)
-
-    _WinAPI_SelectObject($hMemoryDC, $hPrevious)
-    _WinAPI_DeleteObject($hBitmap)
-    Return $sWhy
-EndFunc
-
-; Turns a drawn bitmap into an image file. Nothing when the file is there
-; and shows more than black; otherwise why it is not.
-Func _SmokeSave($hBitmap, $aPos, $sPath)
-    Local $hImage = _GDIPlus_BitmapCreateFromHBITMAP($hBitmap)
-    If $hImage = 0 Then Return "the bitmap made no image"
-
-    Local $iLit = 0
-    For $i = 0 To UBound($SMOKE_POINTS) - 1
-        $iLit += _SmokeLit($hImage, Int($aPos[2] * $SMOKE_POINTS[$i][0]), _
-                           Int($aPos[3] * $SMOKE_POINTS[$i][1]))
-    Next
-
-    ; Written even when it stayed black: the image tells where the look went
-    _GDIPlus_ImageSaveToFile($hImage, $sPath)
-    _GDIPlus_BitmapDispose($hImage)
-
-    Local $sWhy = ""
-    If Not FileExists($sPath) Then $sWhy = "the image file was not written"
-    If $sWhy = "" And $iLit = 0 Then $sWhy = "the image stayed black"
-    Return $sWhy
-EndFunc
-
-; 1 when a pixel of an image is anything but black.
-Func _SmokeLit($hImage, $iX, $iY)
-    Local $iColor = _GDIPlus_BitmapGetPixel($hImage, $iX, $iY)
-    If $iColor < 0 Then Return 0
-    For $i = 0 To 2
-        If BitAND(BitShift($iColor, $i * 8), 0xFF) > 0x10 Then Return 1
-    Next
-    Return 0
+; Asks a window to close itself and does not wait for it. Nothing when the
+; request was posted; otherwise why it was not.
+Func _SmokeClose($hWnd)
+    Local $aPosted = DllCall("user32.dll", "int", "PostMessageW", "hwnd", $hWnd, _
+                             "uint", $SMOKE_CLOSE, "ptr", 0, "ptr", 0)
+    If @error Then Return "Windows did not take the close request"
+    If $aPosted[0] = 0 Then Return "the close request was not posted"
+    Return ""
 EndFunc
 
 ; Prints what the app wrote to its log last - its way from the start to the
